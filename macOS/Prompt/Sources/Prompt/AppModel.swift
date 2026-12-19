@@ -114,6 +114,16 @@ final class AppModel: ObservableObject {
         open(url: url)
     }
 
+    /// Set by the application: opens a file as the Finder would.
+    var openExternal: ((URL) -> Void)?
+
+    /// Files dropped on the window. Only notes and text files are taken.
+    func openDropped(_ urls: [URL]) -> Bool {
+        guard let url = urls.first(where: { ["md", "txt", "text"].contains($0.pathExtension.lowercased()) }) else { return false }
+        if let openExternal { openExternal(url) } else { open(url: url) }
+        return true
+    }
+
     func open(url: URL) {
         guard closeEditorIfPossible() else { return }
         do {

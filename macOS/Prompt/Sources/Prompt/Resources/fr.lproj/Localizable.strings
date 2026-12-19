@@ -269,3 +269,5 @@
 "Notes reloaded" = "Notes rechargées";
 "Notes reloaded · the text changed, check your position" = "Notes rechargées · le texte a changé, vérifiez votre position";
 "Notes reloaded · this section no longer exists" = "Notes rechargées · cette section n’existe plus";
+"Hide shortcut for this session: %@" = "Raccourci de masquage pour cette session : %@";
+"No hide shortcut available · use the menu bar" = "Aucun raccourci de masquage disponible · utilisez la barre des menus";

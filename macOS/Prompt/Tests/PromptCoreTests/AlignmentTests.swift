@@ -49,6 +49,10 @@ import Testing
         #expect(LexicalAlignment.tokens("Full-stack, depuis 5 ans… euh") == ["full", "stack", "depui", "5", "ans"])
         #expect(LexicalAlignment.tokens("depuis cinq ans, bon", language: .french) == ["depui", "5", "ans"])
         #expect(LexicalAlignment.tokens("Um, for five years", language: .english) == ["for", "5", "year"])
+        #expect(LexicalAlignment.tokens("twenty-five people, ninety nine", language: .english) == ["25", "people", "99"])
+        #expect(LexicalAlignment.tokens("soixante-dix, quatre-vingt-douze, vingt-trois", language: .french) == ["70", "92", "23"])
+        #expect(LexicalAlignment.tokens("twenty 5 and two three", language: .english) == ["20", "5", "and", "2", "3"],
+                "Digits and unrelated numbers are left apart")
         #expect(LexicalAlignment.tokens("d’applications Équipes") == ["d", "application", "equipe"])
     }
 

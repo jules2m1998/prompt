@@ -66,12 +66,25 @@ public enum LexicalAlignment {
         let folded = text.lowercased().decomposedStringWithCanonicalMapping.unicodeScalars
             .filter { ![.nonspacingMark, .spacingMark, .enclosingMark].contains($0.properties.generalCategory) }
         var result: [String] = []
+        // Value of the last fragment when it came from a number word, so
+        // that “twenty-five” compares equal to “25”.
+        var spelled: Int?
         var current = ""
         func flush() {
             guard !current.isEmpty else { return }
             defer { current = "" }
             if language.fillers.contains(current) { return }
-            if let digits = language.numbers[current] { result.append(digits); return }
+            if let digits = language.numbers[current], let value = Int(digits) {
+                if let previous = spelled, let joined = joinNumbers(previous, value) {
+                    result[result.count - 1] = String(joined)
+                    spelled = joined
+                } else {
+                    result.append(digits)
+                    spelled = value
+                }
+                return
+            }
+            spelled = nil
             result.append(current.count > 4 && current.hasSuffix("s") ? String(current.dropLast()) : current)
         }
         for scalar in folded {
@@ -81,10 +94,22 @@ public enum LexicalAlignment {
                 current.unicodeScalars.append(scalar)
             } else {
                 flush()
+                // Only a space or a hyphen keeps two number words together.
+                if !scalar.properties.isWhitespace, scalar != "-", scalar != "\u{2011}" { spelled = nil }
             }
         }
         flush()
         return result
+    }
+
+    /// Two spelled-out numbers said in a row that make one: tens then units
+    /// (“twenty five”), and the French forms built on sixty and on four
+    /// twenties (“soixante-dix”, “quatre-vingt-dix”).
+    static func joinNumbers(_ first: Int, _ second: Int) -> Int? {
+        if first >= 20, first < 100, first % 10 == 0, (1...9).contains(second) { return first + second }
+        if first == 60 || first == 80, (10...19).contains(second) { return first + second }
+        if first == 4, second == 20 { return 80 }
+        return nil
     }
 
     struct Match { var end: Int; var score: Int; var indices: [Int] }

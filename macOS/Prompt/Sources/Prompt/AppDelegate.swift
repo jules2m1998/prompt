@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.mainMenu = MainMenu.build(target: self)
         applyAppearance()
         model.startSession = { [weak self] in self?.startSession($0) }
+        model.openExternal = { [weak self] in self?.open(url: $0) }
         model.endSession = { [weak self] in self?.sessionController?.end() }
         model.revealSession = { [weak self] in self?.revealSession() }
         model.showSettings = { [weak self] in self?.showSettings(nil) }
@@ -154,6 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let plan = ReloadPlan.make(for: controller.session, in: document)
         let panelState = controller.session.panelState
         let screen = controller.currentScreen
+        let size = controller.sessionSize
         setup.document = document
         setup.sectionIndex = plan.sectionIndex
         setup.wordIndex = plan.wordIndex
@@ -164,6 +166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         sessionController = nil
         startSession(setup, on: screen)
         guard let new = sessionController else { return }
+        new.adopt(size: size)
         if panelState != .hidden { new.session.setPanelState(panelState) }
         switch plan.outcome {
         case .samePosition: new.show(notice: L("Notes reloaded"))

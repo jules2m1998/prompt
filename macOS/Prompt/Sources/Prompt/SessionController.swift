@@ -3,6 +3,25 @@ import Carbon.HIToolbox
 import SwiftUI
 import PromptCore
 
+/// A key combination for the global hide shortcut.
+struct HotKeyCombination: Equatable {
+    var keyCode: Int
+    var key: String
+    var shift = false
+
+    /// Tried in order: when another application already holds one, the next
+    /// is used, and the menu action stays available whatever happens.
+    static let candidates = [
+        HotKeyCombination(keyCode: kVK_ANSI_H, key: "h"),
+        HotKeyCombination(keyCode: kVK_ANSI_H, key: "h", shift: true),
+        HotKeyCombination(keyCode: kVK_ANSI_P, key: "p"),
+    ]
+
+    var carbonModifiers: UInt32 { UInt32(controlKey | optionKey | cmdKey | (shift ? shiftKey : 0)) }
+    var menuModifiers: NSEvent.ModifierFlags { shift ? [.control, .option, .shift, .command] : [.control, .option, .command] }
+    var display: String { "⌃⌥" + (shift ? "⇧" : "") + "⌘" + key.uppercased() }
+}
+
 /// Global hide shortcut, ⌃⌥⌘H by default. The only global action.
 final class GlobalHotKey {
     private var ref: EventHotKeyRef?
@@ -77,6 +96,8 @@ final class SessionController: NSObject, NSMenuDelegate {
     var onReload: ((NotesDocument) -> Void)?
     private var wasPaused = true
     private(set) var hotKeyAvailable = false
+    /// The combination actually registered, when one was free.
+    private(set) var hotKeyCombination: HotKeyCombination?
 
     init(document: NotesDocument, sourceURL: URL?, sectionIndex: Int, wordIndex: Int = 0, mode: ReadingMode,
          settings: ReaderSettings, preferredScreen: NSScreen?, voiceSource: TranscriptionSource? = nil) {
@@ -143,8 +164,16 @@ final class SessionController: NSObject, NSMenuDelegate {
         voiceSource?.onSegment = { [weak self] in self?.heard($0) }
         voiceSource?.onFailure = { [weak self] in self?.voiceFailed($0) }
         voiceSource?.onLevel = { [weak self] in self?.heardLevel($0) }
-        hotKey = GlobalHotKey { [weak self] in self?.toggleHidden() }
-        hotKeyAvailable = hotKey?.isRegistered ?? false
+        for candidate in HotKeyCombination.candidates {
+            let key = GlobalHotKey(keyCode: UInt32(candidate.keyCode), modifiers: candidate.carbonModifiers) { [weak self] in
+                self?.toggleHidden()
+            }
+            guard key.isRegistered else { continue }
+            hotKey = key
+            hotKeyCombination = candidate
+            break
+        }
+        hotKeyAvailable = hotKey != nil
 
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
@@ -171,6 +200,12 @@ final class SessionController: NSObject, NSMenuDelegate {
 
     func start() {
         sessionChanged()
+        // Tell the reader when the usual hide shortcut could not be had.
+        if let combination = hotKeyCombination, combination != HotKeyCombination.candidates.first {
+            show(notice: String(format: L("Hide shortcut for this session: %@"), combination.display))
+        } else if hotKeyCombination == nil {
+            show(notice: L("No hide shortcut available · use the menu bar"))
+        }
     }
 
     // MARK: Settings
@@ -608,9 +643,9 @@ final class SessionController: NSObject, NSMenuDelegate {
         add(menu, session.isPaused ? L("Resume reading") : L("Pause"), #selector(menuTogglePlay))
             .isEnabled = !hidden && !(session.isPaused && session.isAtSectionEnd)
         let hide = add(menu, hidden ? L("Show again, paused") : L("Hide"), #selector(menuToggleHidden))
-        if hotKeyAvailable {
-            hide.keyEquivalent = "h"
-            hide.keyEquivalentModifierMask = [.control, .option, .command]
+        if let combination = hotKeyCombination {
+            hide.keyEquivalent = combination.key
+            hide.keyEquivalentModifierMask = combination.menuModifiers
         }
         if NSScreen.screens.count > 1 || screen == nil {
             let screens = NSMenuItem(title: L("Display"), action: nil, keyEquivalent: "")
@@ -697,6 +732,13 @@ final class SessionController: NSObject, NSMenuDelegate {
 
     var currentScreen: NSScreen? { screen }
     var visibleLines: Int { model.lines }
+    /// Size set with the handles during this session.
+    var sessionSize: (width: Double, lines: Int) { (sessionWidth, sessionLines) }
+    func adopt(size: (width: Double, lines: Int)) {
+        sessionWidth = size.width
+        sessionLines = min(max(1, size.lines), model.maxLines)
+        sessionChanged()
+    }
     var reloadOffered: Bool { refreshReload(); return model.canReload }
     var noticeText: String? { model.notice }
     /// Frame the panel is heading to; equal to its frame once settled.

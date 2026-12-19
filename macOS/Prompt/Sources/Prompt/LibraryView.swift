@@ -3,6 +3,7 @@ import PromptCore
 
 struct MainView: View {
     @ObservedObject var app: AppModel
+    @State private var dropTargeted = false
 
     var body: some View {
         Group {
@@ -22,6 +23,21 @@ struct MainView: View {
         // Rebuilds the whole window when the interface language changes.
         .id(app.settings.language)
         .frame(minWidth: 900, minHeight: 600)
+        // Notes dragged from the Finder open like a double click would.
+        .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
+            guard let provider = providers.first else { return false }
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                guard let url else { return }
+                DispatchQueue.main.async { _ = app.openDropped([url]) }
+            }
+            return true
+        }
+        .overlay {
+            if dropTargeted {
+                RoundedRectangle(cornerRadius: 14).strokeBorder(Color.promptAction, lineWidth: 3)
+                    .padding(6).allowsHitTesting(false)
+            }
+        }
         .sheet(item: $app.setup) { setup in
             SessionSetupView(app: app, setup: setup)
         }

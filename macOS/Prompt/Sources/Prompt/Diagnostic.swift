@@ -50,6 +50,15 @@ enum Diagnostic {
         case "language": language(app)
         case "screenshots": screenshots(app)
         case "reload": reload(app)
+        case "shortcut":
+            // Another holder of ⌃⌥⌘H: the session must take the next combination.
+            let blocker = GlobalHotKey {}
+            log("default.taken", blocker.isRegistered)
+            app.readSample()
+            guard let controller = app.sessionController else { exit(1) }
+            log("fallback", controller.hotKeyCombination?.display ?? "none")
+            log("notice", controller.noticeText ?? "none")
+            withExtendedLifetime(blocker) { finish(app) }
         case "spring": spring(app)
         case "indicators":
             // Stays open until its window is closed.
@@ -582,6 +591,7 @@ enum Diagnostic {
         app.startSession(SessionSetup(document: document, sourceURL: url, mode: .automatic))
         guard let first = app.sessionController else { exit(1) }
         first.session.seek(to: 4)
+        first.adopt(size: (width: 520, lines: 3))
         log("unchanged.offered", first.reloadOffered)
         write("One two three four five six seven eight nine ten.")
         first.session.play()
@@ -592,6 +602,14 @@ enum Diagnostic {
         after(0.5) {
             guard let second = app.sessionController else { log("error", "no session after reload"); exit(1) }
             log("new.session", second !== first)
+            log("size.kept", second.sessionSize.width == 520 && second.sessionSize.lines == 3)
+            // A file dropped on the window during a session joins the
+            // library and never replaces what is being read.
+            let other = support.appendingPathComponent("other.prompt.md")
+            try? "# Other\n\n## One {#one}\nSomething else.\n".write(to: other, atomically: true, encoding: .utf8)
+            log("drop.accepted", app.model.openDropped([other]))
+            log("drop.keeps.session", app.sessionController === second && app.model.library.entries.contains { $0.title == "Other" })
+            log("drop.refuses.other.types", !app.model.openDropped([support.appendingPathComponent("photo.png")]))
             log("after.change.behind.cursor", "word=\(second.session.wordIndex) of \(second.session.wordCount) paused=\(second.session.isPaused) mode=\(second.session.mode.rawValue) notice=\(second.noticeText ?? "none")")
             write("Zero one two three four five.")
             second.reload()
