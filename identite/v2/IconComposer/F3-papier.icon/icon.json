@@ -1,0 +1,100 @@
+{
+  "fill": {
+    "automatic-gradient": "extended-srgb:0.09804,0.09412,0.14510,1.00000"
+  },
+  "groups": [
+    {
+      "name": "bord",
+      "layers": [
+        {
+          "name": "bord",
+          "image-name": "05-bord.svg",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.28
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.65
+      }
+    },
+    {
+      "name": "encoche",
+      "layers": [
+        {
+          "name": "encoche",
+          "image-name": "04-encoche.svg",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.28
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.65
+      }
+    },
+    {
+      "name": "pli",
+      "layers": [
+        {
+          "name": "pli",
+          "image-name": "03-pli.svg",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.28
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.65
+      }
+    },
+    {
+      "name": "feuille",
+      "layers": [
+        {
+          "name": "feuille",
+          "image-name": "02-feuille.svg",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.28
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.65
+      }
+    },
+    {
+      "name": "revers",
+      "layers": [
+        {
+          "name": "revers",
+          "image-name": "01-revers.svg",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.28
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.65
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

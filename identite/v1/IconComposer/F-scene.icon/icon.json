@@ -1,0 +1,64 @@
+{
+  "fill": {
+    "automatic-gradient": "extended-srgb:0.16078,0.14510,0.17647,1.00000"
+  },
+  "groups": [
+    {
+      "name": "faisceau",
+      "layers": [
+        {
+          "name": "faisceau",
+          "image-name": "01-faisceau.svg",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.28
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.65
+      }
+    },
+    {
+      "name": "coeur",
+      "layers": [
+        {
+          "name": "coeur",
+          "image-name": "02-coeur.svg",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.28
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.65
+      }
+    },
+    {
+      "name": "rampe",
+      "layers": [
+        {
+          "name": "rampe",
+          "image-name": "03-rampe.svg",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.28
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.65
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

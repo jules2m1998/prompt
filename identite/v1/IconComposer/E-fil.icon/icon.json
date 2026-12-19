@@ -1,0 +1,64 @@
+{
+  "fill": {
+    "automatic-gradient": "extended-srgb:0.00000,0.40000,0.36078,1.00000"
+  },
+  "groups": [
+    {
+      "name": "retour",
+      "layers": [
+        {
+          "name": "retour",
+          "image-name": "01-retour.svg",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.28
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.65
+      }
+    },
+    {
+      "name": "depart",
+      "layers": [
+        {
+          "name": "depart",
+          "image-name": "02-depart.svg",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.28
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.65
+      }
+    },
+    {
+      "name": "elan",
+      "layers": [
+        {
+          "name": "elan",
+          "image-name": "03-elan.svg",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.28
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.65
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

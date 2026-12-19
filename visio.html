@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prompt · Partage en visioconférence</title>
+<link rel="icon" href="prototype/prompt.png"><link rel="stylesheet" href="prototype/visio.css">
+<body>
+<header><img src="prototype/prompt.png" alt=""> Prompt <span>Visioconférence</span><button id="theme"></button><a href="prototype/index.html#session-auto">Configurer une session ↗</a></header>
+<main>
+<h1>Que voit ton interlocuteur ?</h1>
+<p class="lede">Simulation sur un seul Mac · Aucun écran, micro ou flux vidéo capté</p>
+<nav aria-label="Source partagée">
+<button data-mode="appel">Sans partage</button><button data-mode="fenetre">Fenêtre seule</button><button data-mode="bureau">Bureau entier</button>
+</nav>
+<div class="compare">
+<figure><figcaption>Sur ton Mac <span id="localState"></span></figcaption>
+<div class="screen"><div id="mine" class="desktop"></div></div>
+</figure>
+<figure><figcaption>Chez ton interlocuteur <span id="otherState"></span></figcaption>
+<div class="screen" id="other" aria-label="Simulation du contenu reçu"></div></figure>
+</div>
+<div class="actions">
+ <div class="pages"><button id="prev" aria-label="Diapositive précédente">‹</button><span id="page"></span><button id="next" aria-label="Diapositive suivante">›</button></div>
+ <button id="ask" aria-pressed="false">Simuler une question</button>
+ <button id="hide">Masquer Prompt</button>
+</div>
+<aside role="status"><div id="badge" aria-hidden="true"></div><div><strong id="headline"></strong><p id="detail"></p></div><button id="safe">Partager la fenêtre seule</button></aside>
+<details><summary>Comment vérifier avant un vrai appel ?</summary>
+<p>Dans Meet, Zoom ou Teams, choisis la fenêtre du diaporama ou son onglet si cette option existe. Ferme les autres fenêtres de notes. Vérifie le résultat depuis un deuxième appareil avec un texte fictif, puis refais le test après tout changement de source ou de plein écran.</p>
+<p>Le logiciel de réunion décide de ce qu’il capture. Prompt ne peut pas vérifier le flux reçu. Le raccourci H agit uniquement dans cette maquette. En cas de doute, arrête le partage dans l’application d’appel.</p></details>
+</main>
+<template id="desk">
+<div class="bar"><b>Diaporama</b><span>10:28</span></div>
+<div class="localSlide"></div>
+<div class="meeting"></div>
+<div class="floating">
+ <div class="notch"><div class="top"><img src="prototype/prompt.png" alt=""><span>∿∿</span><i></i><small>8 / 32</small></div>
+ <div class="notes"></div></div>
+ <button class="suggestion" aria-expanded="false"><small>Suggestion</small><span></span></button>
+</div>
+</template>
+<template id="slide"><div class="slide">
+
+<svg viewBox="0 0 1100 630" preserveAspectRatio="none" aria-hidden="true">
+<circle cx="858" cy="296" r="128" fill="#ed8557"/>
+<path fill="#d5b8ac" d="M0 530L305 470 500 446 724 302 775 332 979 200 1100 240V630H0Z"/>
+<path fill="#9594ac" d="M0 550L320 509 534 470 754 370 835 381 1010 286 1100 258V630H0Z"/>
+<path fill="#596581" d="M0 554L420 529 629 468 800 432 980 350 1100 339V630H0Z"/>
+<path fill="#303e58" d="M0 523Q330 590 616 521T1100 386V630H0Z"/>
+<path fill="#1c293e" d="M0 500Q390 610 592 565T1100 470V630H0Z"/>
+</svg>
+
+<div class="folio"></div><div class="title"></div><div class="foot"></div></div></template>
+<script src="prototype/visio.js"></script>

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prompt · Deux styles de lecture</title>
+<link rel="icon" href="prototype/prompt.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1460px;background:#faf8f4;color:#221f1a;--muted:#686057;--accent:#b2341a;--rule:#24140720;--card:white;padding:clamp(18px,4vw,50px);font:15px/1.45 -apple-system,BlinkMacSystemFont,sans-serif}
+header,figcaption,.control,.jump{display:flex;align-items:center;gap:12px}
+header{font-size:19px;font-weight:650;letter-spacing:-.5px;border-bottom:1px solid var(--rule);padding-bottom:18px}
+a{margin-left:auto;color:var(--accent);font-size:14px;letter-spacing:0;text-decoration:none;font-weight:550}
+a:hover{text-decoration:underline}
+h1{font:500 clamp(32px,4vw,50px)/1.1 ui-serif,Georgia,serif;letter-spacing:-.045em;margin:32px 0 10px}
+p{color:var(--muted);margin:0 0 22px}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+figure{margin:0}
+figcaption{padding:8px 0 12px;font-weight:650;font-size:18px;letter-spacing:-.4px}
+figcaption span{font:500 12px/1.2 ui-monospace,monospace;color:var(--muted)}
+.screen{position:relative;overflow:hidden;aspect-ratio:656/266;border-radius:16px;background:#c5b9aa}
+iframe{position:absolute;inset:0;display:block;border:0;transform-origin:0 0;pointer-events:none}
+.control,.jump{justify-content:center}
+.control{margin:28px auto 15px;gap:10px}
+button{cursor:pointer;border:0;color:inherit;font:550 14px/1.2 -apple-system,BlinkMacSystemFont,sans-serif;background:var(--card);padding:10px 16px;border-radius:22px;box-shadow:0 0 0 1px var(--rule)}
+button:hover{filter:brightness(.93)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+button:disabled{opacity:.5}
+.control button{width:40px;height:40px;padding:0;display:grid;place-items:center;font-size:22px}
+.control #run{background:var(--accent);color:var(--card);width:48px;height:48px;font-size:17px}
+#scrub{accent-color:var(--accent);width:min(34vw,342px);cursor:pointer}
+output{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;min-width:48px}
+.jump{gap:8px;flex-wrap:wrap}
+.jump button{background:none;box-shadow:none;color:var(--muted);padding:9px 13px;font-size:13px}
+.jump button[aria-pressed=true]{background:var(--card);box-shadow:0 0 0 1px var(--rule);color:var(--accent)}
+@media(max-width:1080px){main{grid-template-columns:minmax(0,656px);justify-content:center;gap:10px}body{max-width:740px;padding-top:16px}h1{font-size:32px;margin-top:18px}p{margin-bottom:8px}figcaption{font-size:16px;padding-bottom:8px}header{padding-bottom:10px}.control{margin:17px auto 9px}}
+@media(max-width:520px){.control{gap:6px}.control button{width:30px;height:30px}.control #run{width:37px;height:37px}.jump button{font-size:12px;padding:7px 8px}p{font-size:14px}figcaption a{font-size:13px}h1{font-size:27px}}
+@media(prefers-color-scheme:dark){body{color:#f9f3ea;background:#191816;--card:#302d29;--muted:#c2bcb4;--rule:#fff2;--accent:#ff967a}}
+</style></head>
+<body>
+<header><img width="36" src="prototype/prompt.png" alt="">Prompt<a href="comparaison.html">Tous les écrans ↗</a></header>
+<h1>Deux styles, un même discours</h1>
+<p>Lance les deux lectures ensemble ou choisis un moment pour comparer les repères.</p>
+<main>
+<figure><figcaption><span>A</span> Couleur <a href="prototype/index.html?style=color#repetition-dark">Essayer ↗</a></figcaption><div class="screen"></div></figure>
+<figure><figcaption><span>B</span> Minimaliste <a href="prototype/index.html?style=minimal#repetition-dark">Essayer ↗</a></figcaption><div class="screen"></div></figure>
+</main>
+<div class="control">
+<button id="back" aria-label="Mot précédent">‹</button>
+<button id="run" aria-label="Lancer les deux lectures" disabled>▶</button>
+<button id="next" aria-label="Mot suivant">›</button>
+<input type="range" id="scrub" aria-label="Position dans le discours" min="0" max="21" value="0">
+<output id="count">1 / 21</output>
+</div>
+<div class="jump"><button data-at="0">Indication</button><button data-at="4">Accentuation</button><button data-at="6">Respiration</button><button data-at="18">Derniers mots</button></div>
+<script>
+const $=id=>document.getElementById(id),frames=[],ready=new Set()
+let pos=0,timer=null,total=21,delays=[]
+function draw(){
+ for(const frame of frames)frame.contentWindow.postMessage({type:'prompt-study',word:pos,playing:!!timer},'*')
+ $('run').textContent=timer?'Ⅱ':pos===total?'↻':'▶'
+ $('run').ariaLabel=timer?'Suspendre les deux lectures':'Lancer les deux lectures'
+ $('count').textContent=Math.min(pos+1,total)+' / '+total
+ $('scrub').value=pos
+ document.querySelectorAll('[data-at]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.at===pos)))
+}
+function seek(n){
+ clearTimeout(timer);timer=null;pos=Math.max(0,Math.min(n,total));draw()
+}
+function advance(){
+ timer=pos<total?setTimeout(()=>{pos++;advance()},60000/140+(delays[pos]||0)):null
+ draw()
+}
+$('back').onclick=()=>seek(pos-1)
+$('next').onclick=()=>seek(pos+1)
+$('scrub').oninput=e=>seek(+e.target.value)
+$('run').onclick=()=>{if(timer)return seek(pos);if(pos===total)pos=0;advance()}
+document.querySelectorAll('[data-at]').forEach(b=>b.onclick=()=>seek(+b.dataset.at))
+window.addEventListener('message',e=>{
+ if(!frames.some(f=>f.contentWindow===e.source)||e.data?.type!=='prompt-ready')return
+ ready.add(e.source)
+ if(ready.size===2){
+  total=e.data.count;delays=e.data.delays
+  $('scrub').max=total;$('run').disabled=false;draw()
+ }
+})
+document.querySelectorAll('.screen').forEach((box,i)=>{
+ const frame=document.createElement('iframe')
+ frame.title=i?'Lecture minimaliste':'Lecture couleur'
+ frame.width=656;frame.height=820;frame.tabIndex=-1
+ frame.src='prototype/index.html?study=1&style='+(i?'minimal':'color')+'#repetition-dark'
+ frames.push(frame);box.append(frame)
+ new ResizeObserver(()=>frame.style.transform='scale('+box.getBoundingClientRect().width/656+')').observe(box)
+})
+</script></body></html>

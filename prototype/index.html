@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prompt · Démo macOS</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:white;font:14px -apple-system,BlinkMacSystemFont,Arial,sans-serif;background:#181921}
+main{min-height:100svh;display:flex;flex-direction:column;background:radial-gradient(ellipse at left top,#8c7997,transparent 65%),linear-gradient(145deg,#403956,#252b40 64%,#121521)}
+nav,footer,.row,header{display:flex;align-items:center;gap:12px}nav{height:32px;padding:0 18px;font-size:13px;background:#19162144}
+i{flex:1}button,select,input{font:inherit;color:inherit;border:none;background:#ffffff14;padding:9px 13px;border-radius:11px;cursor:pointer}button:hover,select:hover{background:#ffffff29}button:active{transform:scale(.96)}option{color:black}button:disabled{opacity:.35}
+#island{
+ --wide:580px;--lines:4;--leading:32px;--lip:22px;
+ position:absolute;z-index:2;left:50%;transform:translateX(-50%);top:0;
+ width:var(--wide);height:calc(var(--leading)*var(--lines) + 108px);
+ background:#000;border-radius:0 0 30px 30px;box-shadow:0 14px 35px #1113;
+ transition:width .48s cubic-bezier(.22,1.09,.34,1),height .51s .035s cubic-bezier(.23,1.09,.32,1),border-radius .34s;
+}
+#island:before,#island:after{
+ content:"";position:absolute;top:0;width:var(--lip);height:var(--lip);pointer-events:none;
+ background:radial-gradient(circle var(--lip) at 0 100%, transparent calc(100% - .8px), black 100%);
+ transition:width .4s,height .4s
+}
+#island:before{right:calc(100% - .25px)}
+#island:after{left:calc(100% - .25px);transform:scaleX(-1)}
+#island.small{--lip:11px;width:244px;height:33px;border-radius:0 0 13px 13px;transition-delay:.04s,0s,0s}
+#island.bare{--lip:7px;width:150px;height:30px;border-radius:0 0 9px 9px}
+#toggle{width:100%;height:31px;display:flex;align-items:center;justify-content:space-between;background:transparent;font-size:12px;font-variant-numeric:tabular-nums;color:#bbb;padding:0 24px}
+#toggle:active{transform:none}
+#lens{position:absolute;left:50%;transform:translateX(-50%);width:9px;height:9px;background:radial-gradient(#243451,#090a10);border-radius:50%}
+#wave{position:static;width:53px;height:22px;fill:none;stroke-width:1.5;stroke-linecap:round}
+#signal{display:flex;align-items:center;gap:7px}
+#signature{width:29px;height:29px;opacity:.72;filter:url(#inkOnBlack);transition:opacity .2s}
+#toggle:is(:hover,:focus-visible) #signature{opacity:1}
+#signal,#counter{transition:opacity .22s}
+.bare #signal,.bare #counter{opacity:0}
+.small #wave{width:40px}
+#inner{position:absolute;top:32px;width:var(--wide);left:50%;transform:translateX(-50%);padding:5px 24px;transition:opacity .24s .14s,transform .38s .1s,filter .25s .12s}
+.small #inner{opacity:0;visibility:hidden;pointer-events:none;transform:translate(-50%,-14px) scale(.94);filter:blur(5px);transition:opacity .12s,visibility 0s .13s,filter .12s,transform .15s}
+#read{height:calc(var(--leading)*var(--lines));overflow:hidden;overflow:clip;font-size:23px;line-height:var(--leading);touch-action:none}
+#words{transition:transform .32s cubic-bezier(.25,.85,.25,1);overflow-wrap:anywhere}
+#words span{color:white;transition:color .16s}
+#words .past{color:#84848b}
+header{margin-top:13px;color:#ddd;gap:8px}
+header button{font-size:16px;padding:7px 12px}
+#play{background:white;color:black;width:38px}
+#section{max-width:35%;min-width:0;font-size:13px;text-overflow:ellipsis}
+#count{display:flex;align-items:center;background:#ffffff14;border-radius:11px;font-size:12px;padding:0 8px;color:#ccc;gap:4px}
+#lines{background:transparent;padding:9px 0 9px 3px;width:37px;color:white;text-align:center}
+.grip{position:absolute;touch-action:none;cursor:ew-resize;width:15px;top:25px;bottom:24px;display:grid;place-items:center}
+#left{left:0}#right{right:0}
+#bottom{cursor:ns-resize;top:auto;bottom:0;left:12%;width:76%;height:19px}
+.grip:after{content:"";width:3px;height:26px;background:#ffffff40;border-radius:6px;transition:background .15s}
+#bottom:after{width:44px;height:3px}
+.grip:hover:after,.grip:active:after{background:#ffccaf}
+.small .grip{display:none}
+#island.dragging,#island.dragging #words{transition:none;user-select:none}
+#island.narrow #inner{padding-inline:16px}
+#island.narrow header{gap:4px}
+#island.narrow header button{padding-inline:8px}
+#island.narrow #count span{display:none}
+#island.narrow #count{padding:0 5px}
+#island.narrow #section{max-width:29%;padding-inline:6px}
+#crossLabel{display:flex;gap:7px;align-items:center;margin-top:14px;color:#ddd}
+#crossLabel[hidden]{display:none}
+#cross{width:auto;accent-color:var(--accent)}
+article{margin:auto;width:min(90vw,1120px);height:clamp(420px,72vh,740px);position:relative;background:#f7f2e6;color:#252c37;overflow:hidden;border-radius:15px;box-shadow:0 24px 80px #08061155;container-type:inline-size}
+svg{position:absolute;width:100%;height:100%}article label{position:absolute;top:6%;left:6%;font-size:12px;letter-spacing:2px;font-weight:700}h1{position:absolute;left:6%;top:40%;font:normal clamp(46px,8cqw,100px)/.93 Georgia;letter-spacing:-.06em;margin:0}article small{position:absolute;bottom:6%;left:6%;letter-spacing:2px;color:white}
+footer{justify-content:center;flex-wrap:wrap;margin:12px auto 20px;padding:7px 10px;border:1px solid #ffffff21;border-radius:18px;background:#14151ce6;max-width:96%;gap:7px}footer b{padding:0 9px}footer button{font-size:13px}#view{background:var(--ink);color:var(--paper)}
+#panel{position:absolute;z-index:3;bottom:82px;background:#18181efc;border:1px solid #ffffff24;left:50%;transform:translateX(-50%);padding:20px;border-radius:18px;width:min(500px,95%);box-shadow:0 16px 50px #0005}#panel p{line-height:1.45;color:#cacacf}input, #question{width:100%;min-width:0;background:#33343e;cursor:text}#question{cursor:pointer}#status{color:#adf1c2;display:block;margin-top:12px}main{position:relative}
+@media(max-width:760px){nav *{display:none}article{margin:100px auto 10px}h1{top:47%}article label{display:none}#island{--leading:28px}#read{font-size:20px}header{gap:6px}#inner{padding:4px 14px}#panel{bottom:128px}footer b{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<link rel="stylesheet" href="suggestions.css">
+<link rel="stylesheet" href="prepare.css">
+<link rel="stylesheet" href="desk.css">
+<link rel="stylesheet" href="atelier.css">
+<link rel="stylesheet" href="debut.css">
+<link rel="stylesheet" href="acces.css">
+<link rel="stylesheet" href="reglages.css">
+<link rel="icon" href="prompt.png">
+<body class="home">
+<main>
+<nav>
+ <button id="mainLink" data-go="library" title="Ouvrir la bibliothèque">Prompt</button>
+ <i></i><div class="appearance" aria-label="Apparence"></div>
+ <button id="menuMark" aria-expanded="false" aria-controls="quick" title="Menu de Prompt" aria-label="Menu de Prompt" data-symbol="notch"></button><time></time>
+</nav>
+<article>
+<svg viewBox="0 0 1100 630" preserveAspectRatio="none" aria-hidden="true">
+<circle cx="858" cy="296" r="128" fill="#ed8557"/>
+<path fill="#d5b8ac" d="M0 530L305 470 500 446 724 302 775 332 979 200 1100 240V630H0Z"/>
+<path fill="#9594ac" d="M0 550L320 509 534 470 754 370 835 381 1010 286 1100 258V630H0Z"/>
+<path fill="#596581" d="M0 554L420 529 629 468 800 432 980 350 1100 339V630H0Z"/>
+<path fill="#303e58" d="M0 523Q330 590 616 521T1100 386V630H0Z"/>
+<path fill="#1c293e" d="M0 500Q390 610 592 565T1100 470V630H0Z"/>
+</svg>
+<label>PORTFOLIO　 /　 01</label><h1>Mon<br>parcours</h1><small>DÉVELOPPEMENT　 /　 WEB & MOBILE</small>
+</article>
+<section id="island" class="mono">
+<button id="toggle" aria-expanded="true" title="Réduire ou déployer">
+<span id="signal" aria-hidden="true">
+<svg style="width:0;height:0" aria-hidden="true"><defs>
+<!-- Map the warm paper to black and the ink to ivory while preserving the vermilion disk. -->
+<filter id="inkOnBlack" color-interpolation-filters="sRGB">
+ <feColorMatrix type="matrix" values="0 0 -1.8 0 1.25  -1.2 0 -.45 0 1.16  -1.25 0 -.2 0 1.03  0 0 0 1 0"/>
+</filter></defs></svg>
+<img id="signature" src="prompt.png" alt="" draggable="false">
+<svg id="wave" viewBox="0 0 60 24" aria-hidden="true">
+<defs><linearGradient id="glow"><stop stop-color="#ff835e"/><stop offset=".5" stop-color="#fff1da"/><stop offset="1" stop-color="#ffa17d"/></linearGradient></defs>
+<path stroke="url(#glow)"/><path stroke="#ffb078" opacity=".72"/><path stroke="#ffe1c0" opacity=".64"/></svg></span><span id="lens"></span><span id="counter"></span></button>
+<div id="inner"><div id="read" tabindex="0" aria-label="Texte à lire"><div id="words"></div></div>
+<header><select id="section" aria-label="Section"></select><i></i><button id="prev" aria-label="Mot précédent">‹</button><button id="play" aria-label="Lecture automatique">▶</button><button id="next" aria-label="Mot suivant">›</button><i></i><label id="count" title="Nombre de lignes visibles"><input id="lines" type="number" aria-label="Nombre de lignes" min="1" max="12" value="4"><span>lignes</span></label><button id="reset" title="Revenir au début">↺</button></header></div>
+<div id="left" class="grip" title="Ajuster la largeur"></div>
+<div id="right" class="grip" title="Ajuster la largeur"></div>
+<div id="bottom" class="grip" title="Ajuster le nombre de lignes"></div>
+<button hidden id="resume" title="Retrouver ma section et ma position">↶ Reprendre</button>
+<aside id="suggestion" hidden aria-label="Suggestion tirée des notes">
+ <button id="peek" aria-controls="content" aria-expanded="false">
+  <small>Suggestion</small><span id="topic" aria-live="polite"></span><span id="pinHint"></span>
+ </button>
+ <div id="content">
+  <p id="asked"></p><p id="answer"></p>
+  <div class="row"><button id="promote">↑ Lire près de la caméra</button><button id="dismiss">Ignorer</button></div>
+  <button hidden id="pending"></button>
+ </div>
+</aside>
+</section>
+<footer><div id="styleSwitch" role="group" aria-label="Style du prompteur"><button id="colored" aria-pressed="false">Couleur</button><button id="minimal" aria-pressed="true">Minimaliste</button></div><button id="prepare">Préparer mes notes</button><button id="voice">Ma voix</button><button id="ai">Question reçue</button><button id="model" aria-pressed="true">Suggestions activées</button><button id="view">Vue du public ↗</button></footer>
+<div id="panel" hidden><div class="row"><strong id="title"></strong><i></i><button id="closePanel" aria-label="Fermer">×</button></div><p id="hint"></p>
+<div class="row"><input id="said" aria-label="Transcription" value="Je suis développeur full stack, ça fait cinq ans que je travaille sur la conception d’applications web et mobile"><select id="question" aria-label="Question préparée" hidden></select><input id="heardQuestion" list="examplesQ" placeholder="Question de ton interlocuteur…" aria-label="Question de ton interlocuteur"><datalist id="examplesQ"></datalist><button id="go">Tester</button></div><label id="crossLabel"><input id="cross" type="checkbox"> Rechercher aussi dans les autres sections</label><output id="status"></output></div>
+<div id="lab" class="surface" hidden>
+ <div class="labHead"><img src="prompt.png" width="32" alt=""><h2>Suivi vocal</h2><i></i><a href="#bibliotheque-auto">Bibliothèque ↗</a></div>
+ <p class="muted">Simulation locale à partir de texte · Micro désactivé</p>
+ <div id="cases" role="group" aria-label="Exemples de transcription"></div>
+ <div class="labLine"><label for="transcript">Transcription</label><i></i>
+ <select id="speaker" aria-label="Source de la transcription"><option value="reader">Ma voix</option><option value="remote">Interlocuteur</option></select></div>
+ <textarea rows="2" id="transcript" placeholder="Écris ce que tu viens de dire…"></textarea>
+ <div class="labLine"><button id="restart">Revenir au début</button><i></i><button id="testVoice" class="primary">Tester ce passage</button></div>
+ <div id="outcome" aria-live="polite"></div>
+ </div>
+<div id="inquiry" class="surface" hidden>
+ <div class="labHead"><img src="prompt.png" width="32" alt=""><h2>Suggestions</h2><i></i><a href="#bibliotheque-auto">Bibliothèque ↗</a></div>
+ <p class="muted">Entretien professionnel · 4 sections · Simulation sans micro</p>
+ <div id="queries" role="group" aria-label="Situations à essayer"></div>
+ <form id="askForm">
+  <div class="labLine"><label for="utterance">Transcription</label><i></i><select id="origin" aria-label="Source"><option value="remote">Interlocuteur</option><option value="reader">Ma voix</option></select></div>
+  <textarea id="utterance" rows="2" placeholder="Reformule la question…" maxlength="600"></textarea>
+  <div class="labLine"><label><input id="partial" type="checkbox"> Phrase en cours</label><i></i><button class="primary">Tester la question</button></div>
+ </form>
+ <div id="verdict" aria-live="polite"></div>
+ <details id="compareNotes"><summary>Comparer les passages</summary><div id="rankings"></div></details>
+</div>
+<div id="dialogue" class="surface" hidden>
+ <div class="labHead"><img src="prompt.png" width="32" alt=""><h2>Fil de l’entretien</h2><i></i><a href="#bibliotheque-auto">Bibliothèque ↗</a></div>
+ <p class="muted">Conversation simulée · Sans micro · Aucune sauvegarde</p>
+ <div class="walk"><button id="turnBack" aria-label="Étape précédente">‹</button><div id="steps" aria-label="Étapes de la conversation"></div><i></i><button id="turnNext" class="primary">Suivant →</button></div>
+ <div class="exchange">
+  <div id="lastTurn"></div>
+  <div class="smallLabel">Interlocuteur</div><div id="thisTurn"></div>
+ </div>
+ <div id="threadResult" aria-live="polite"></div>
+ <form id="continueTalk">
+  <label for="followup">Essayer une autre question</label>
+  <div><input id="followup" placeholder="Et comment votre équipe a-t-elle réagi ?" maxlength="480" required autocomplete="off"><button class="primary">Tester</button></div>
+ </form>
+ <div class="labLine"><button id="forget">Oublier le sujet</button><button id="expire">Simuler 2 min de silence</button><i></i><button id="restartTalk">Recommencer</button></div>
+</div>
+<div id="firstBar" class="surface" hidden>
+ <span id="firstTip" aria-live="polite"></span><button id="firstPlay" class="primary">Lire</button><button id="firstDone">Terminer</button>
+</div>
+<div id="desktop">
+ <div class="surface" id="debut" hidden>
+  <div class="lights" aria-hidden="true"><u></u><u></u><u></u></div>
+  <div id="firstInstall">
+   <div class="firstTitle">Installer Prompt</div>
+   <div class="copyApp"><div><img src="prompt.png" id="dragApp" alt="" draggable="true">Prompt</div>
+   <svg width="90" height="36" viewBox="0 0 90 36" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-dasharray="4 5" d="M0 18H84"/><path d="m72 7 12 11-12 11"/></svg>
+   <div id="dropApp"><svg width="98" height="98" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="folderBlue" x2="0" y2="1"><stop stop-color="#8ce1ff"/><stop offset="1" stop-color="#27a0ea"/></linearGradient></defs><path fill="#318bd3" d="M5 22Q5 15 12 15H37L45 22H88Q95 22 95 29V78H5Z"/><rect x="9" y="27" width="82" height="48" rx="4" fill="white"/><rect x="4" y="30" width="92" height="56" rx="6" fill="url(#folderBlue)"/><path d="M38 72 55 43M45 43 62 72M32 63H68" stroke="#1967a0" stroke-width="5" opacity=".55" stroke-linecap="round"/></svg>Applications</div></div>
+   <p class="muted" id="installHint">Glisse Prompt dans Applications ou utilise le bouton ci-dessous.</p>
+   <button class="primary" id="copyPrompt">Installer Prompt</button>
+   <div class="muted">Simulation · Aucun fichier installé sur ton Mac</div>
+  </div>
+  <div id="firstWelcome">
+   <div class="firstArt"><img src="prompt.png" width="92" alt=""></div>
+   <div class="firstTitle">Bienvenue dans Prompt</div>
+   <p>Lis tes notes près de la caméra,<br>à ton rythme.</p>
+   <button class="primary" id="firstTry">Essayer avec un exemple</button>
+   <button id="firstOwn">Utiliser mon texte</button>
+   <button class="firstLink" id="firstFile">Ouvrir un fichier…</button>
+   <div class="muted">Sans compte · Micro désactivé</div>
+  </div>
+  <div id="firstPaste">
+   <div class="firstTitle"><label for="firstText">Ton texte</label></div>
+   <textarea id="firstText" placeholder="Écris ou colle tes notes ici…" rows="8"></textarea>
+   <p class="muted">Dans cette démo, le texte reste dans cet onglet jusqu’à la fin de l’essai.</p>
+   <button class="primary" id="firstStart" disabled>Afficher près de la caméra</button>
+   <button class="firstLink" id="firstBack">Retour</button>
+  </div>
+  <div id="firstFinish">
+   <img src="prompt.png" width="76" alt="">
+   <div class="firstTitle">Présentation terminée</div>
+   <p id="finishHint"></p>
+   <button id="firstRepeat" class="primary">Relire</button>
+   <button id="firstReplace">Utiliser mon texte</button>
+   <button id="firstLibrary" class="firstLink">Ouvrir la bibliothèque</button>
+  </div>
+ </div>
+ <div id="homeWindow" class="surface">
+  <aside class="rail">
+   <div class="lights" aria-hidden="true"><u></u><u></u><u></u></div>
+   <div class="brand"><img src="prompt.png" width="34" alt="">Prompt</div>
+   <div class="folders">
+    <button data-filter="all" data-symbol="library">Bibliothèque</button>
+    <button data-filter="star" data-symbol="star">Favoris</button>
+    <button data-filter="recent" data-symbol="clock">Récents</button>
+   </div>
+   <div id="foldersList"></div><div class="flex"></div>
+   <div class="tools">
+    <button data-go="tour" data-symbol="guide">Découvrir</button>
+    <button data-go="settings" data-symbol="tune">Réglages</button>
+   </div>
+  </aside>
+  <div class="collection">
+   <div class="toolbar">
+    <label class="find"><span data-symbol="search"></span><input type="search" id="find" placeholder="Rechercher" aria-label="Rechercher dans les notes"></label>
+    <div class="flex"></div>
+    <button data-go="import" data-symbol="import">Importer</button>
+    <button class="primary" data-go="new" data-symbol="plus">Nouveau</button>
+   </div>
+   <div class="shelf">
+    <h2 id="shelfTitle">Bibliothèque</h2>
+    <div id="featured">
+     <div id="featureContent">
+      <div id="featureLabel">À découvrir</div>
+      <h3 id="featureTitle"></h3>
+      <p id="featureMeta"></p>
+      <button id="featureRun" data-symbol="play">Configurer la session</button>
+     </div>
+    </div>
+    <div class="listTitle"><strong id="groupHeading">Tous les documents</strong><span class="flex"></span><div class="views" role="group" aria-label="Affichage"><button id="listView" data-symbol="list" aria-label="Liste" title="Liste" aria-pressed="true"></button><button id="cardView" data-symbol="grid" aria-label="Cartes" title="Cartes" aria-pressed="false"></button></div><select id="sortBy" aria-label="Trier"><option value="recent">Dernière ouverture</option><option value="name">Nom</option><option value="duration">Durée</option></select></div>
+    <div id="records"></div>
+    <p class="muted" id="storageNote">Bibliothèque temporaire · Exporte tes notes avant de fermer cette page.</p>
+   </div>
+  </div>
+ </div>
+</div>
+<div class="surface" id="quick" hidden>
+ <strong>Prompt</strong><div id="quickTitle" class="muted"></div>
+ <button data-go="continue" data-symbol="play" id="continue"></button>
+ <button data-go="library" data-symbol="library">Bibliothèque</button>
+ <button id="endSession" hidden>Terminer la session</button>
+ <button data-go="settings" data-symbol="tune">Réglages</button>
+ <button data-go="tour" data-symbol="guide">Découvrir Prompt</button>
+</div>
+</main>
+<dialog class="surface sheet" id="tour" aria-label="Premiers pas">
+ <button class="closeSheet" aria-label="Fermer">×</button>
+ <div class="tourArt"><div class="tourNotch"><span></span>Je suis développeur full-stack<br>depuis cinq ans.</div></div>
+ <div class="sheetBody">
+ <h2>Premiers pas avec Prompt</h2>
+ <div class="tip"><b>1</b><div><strong>Prépare tes notes</strong><p>Chaque section rassemble une réponse, ses questions et un aperçu à relire avant l’appel.</p></div></div>
+ <div class="tip"><b>2</b><div><strong>Choisis ton mode de lecture</strong><p>Lis à ton rythme ou simule un appel avec un casque. Cette démo n’écoute aucun son.</p></div></div>
+ <div class="tip"><b>3</b><div><strong>Garde le fil</strong><p>Survole une suggestion pour lire la réponse. Seul un clic sur « Lire près de la caméra » déplace tes notes.</p></div></div>
+ <div class="actionbar"><button data-go="library">Bibliothèque</button><button class="primary" id="tryExample">Essayer l’entretien</button></div>
+ </div>
+</dialog>
+<dialog class="surface sheet" id="settings" aria-label="Réglages">
+ <div class="settingHead"><img src="prompt.png" width="28" alt="">Réglages<i></i><button class="closeSheet" aria-label="Fermer">×</button></div>
+ <div id="previewFrame">
+  <div id="previewIsland" aria-hidden="true">
+   <div class="previewTop"><img src="prompt.png" alt=""><span></span><small id="previewCount"></small></div>
+   <div id="previewClip"><div id="typeSample"></div></div>
+   <div class="previewGrip"></div>
+  </div>
+  <div class="previewBar"><button id="samplePlay" aria-pressed="false">▶　Lire l’exemple</button><button id="sampleReset" aria-label="Revenir au début de l’exemple" title="Revenir au début">↺</button></div>
+ </div>
+ <div class="sheetBody">
+ <div class="box readerPrefs">
+  <label for="sizePref">Taille du texte <input type="range" id="sizePref" min="17" max="32"><output id="sizeValue" for="sizePref"></output></label>
+  <label for="widthPref">Largeur <input type="range" id="widthPref" min="350" max="940"><output id="widthValue" for="widthPref"></output></label>
+  <label for="rowPref">Lignes visibles <select id="rowPref"></select></label>
+  <label for="speedPref">Vitesse automatique <input type="range" id="speedPref" min="70" max="220" step="5"><output id="speedValue" for="speedPref"></output></label>
+ </div>
+ <details id="morePrefs"><summary>Plus d’options</summary>
+ <div class="box">
+ <label>Police <select id="fontPref"><option value="system">Système</option><option value="serif">Avec empattements</option></select></label>
+ <div class="themeRow">Apparence <div id="themes" role="group" aria-label="Apparence"></div></div>
+ <label>Réduire les animations<input type="checkbox" id="motionPref"></label>
+ </div>
+ </details>
+ <div class="actionbar"><button id="defaults">Valeurs par défaut</button><button class="primary" id="doneSettings">Terminé</button></div>
+ </div>
+</dialog>
+<dialog class="surface sheet" id="session" aria-label="Configurer la session">
+ <div id="sessionMain">
+ <button class="closeSheet" aria-label="Fermer">×</button>
+ <div class="sheetBody">
+ <div class="muted">Configurer la session</div><h2 id="sessionTitle"></h2>
+ <div class="box">
+  <label>Commencer par<select id="startSection"></select></label>
+  <label>Lecture<select id="readMode"><option value="manual">Manuelle</option><option value="auto">Automatique</option><option value="speech">Suivi vocal</option></select></label>
+  <label id="paceWrap" hidden>Vitesse<output id="paceText"></output><input id="pace" type="range" min="70" max="220" step="5"></label>
+  <label>Suggestions<input type="checkbox" id="remote" role="switch"></label>
+ </div>
+ <div id="accessStatus" role="status" hidden></div>
+ <p id="sessionHelp" class="muted"></p>
+ <p class="warning">En partage d’écran, sélectionne la fenêtre de présentation seule. Le bureau entier peut révéler tes notes. <a style="color:var(--accent)" href="../visio.html" target="_blank" rel="noopener">Comparer les deux vues ↗</a></p>
+ <div class="actionbar"><button id="backPrep">Préparer les notes</button><button id="launch" class="primary">Lancer la session</button></div>
+ </div>
+ </div>
+ <div id="grant" hidden>
+  <div class="grantArt"><div id="grantSymbol"></div></div>
+  <div class="grantBody">
+   <div id="grantLabel"></div>
+   <h2 id="grantTitle" tabindex="-1"></h2>
+   <p id="grantDesc"></p>
+   <div id="audioCheck">
+    <label class="confirm"><input type="checkbox" id="headset"> J’utilise un casque ou des écouteurs.</label>
+    <label class="confirm"><input type="checkbox" id="agreed"> Les participants sont d’accord.</label>
+   </div>
+   <div id="grantInfo"></div>
+   <button class="primary" id="grantYes"></button>
+   <button id="grantNo"></button>
+  </div>
+ </div>
+ <details id="mockAccess">
+  <summary>Simulation · Aucun son capté</summary>
+  <label>État du Mac<select id="mockMac">
+   <option value="ready">Tout est disponible</option>
+   <option value="waiting">Modèle en préparation</option>
+   <option value="off">Apple Intelligence désactivé</option>
+   <option value="device">Mac non compatible</option>
+   <option value="language">Langue non prise en charge</option>
+   <option value="transcript">Transcription indisponible</option>
+  </select></label>
+  <button id="mockReset">Réinitialiser les accès</button>
+ </details>
+</dialog>
+<dialog class="surface sheet" id="templates" aria-labelledby="templateTitle">
+ <button class="closeSheet" aria-label="Fermer">×</button>
+ <div class="sheetBody"><h2 id="templateTitle">Nouveau document</h2>
+ <p class="muted">Commence avec une page blanche ou adapte un exemple.</p>
+ <div id="choices"></div>
+ <div class="actionbar"><button class="closeTemplates">Annuler</button><button id="startVisual" class="primary">Ouvrir dans l’éditeur</button></div></div>
+</dialog>
+<input hidden type="file" id="deskFile" accept=".md,.txt,text/markdown,text/plain">
+<dialog class="surface sheet" id="importError" aria-label="Erreur d’import"><div class="sheetBody"><h2>Import impossible</h2><p id="importReason"></p><div class="actionbar"><button data-go="library">Fermer</button><button data-go="import" class="primary">Réessayer</button></div></div></dialog>
+
+<dialog class="surface sheet" id="cueDialog"><div class="sheetBody">
+    <h2 id="cueHeading">Indication</h2>
+    <div id="pauseChoices"></div>
+    <div id="noteChoices"><input id="directionText" maxlength="32" placeholder="Ex. Regarde la caméra" aria-label="Indication de prise de parole">
+    <div id="presets"></div></div>
+    <div class="actionbar"><button id="cancelCue">Annuler</button><button id="deleteCue">Retirer</button><button id="confirmCue" class="primary">Ajouter</button></div>
+   </div></dialog>
+<dialog id="prep" aria-labelledby="prepTitle">
+ <div class="bar top"><strong id="prepTitle">Préparer mes notes</strong><i></i>
+  <input hidden type="file" id="file" accept=".md,.txt,text/markdown,text/plain">
+  <button id="importNotes">Importer…</button><button id="download">Exporter…</button>
+ </div>
+ <div id="feedback" role="alert"></div>
+ <div class="workspace">
+  <aside>
+   <input id="docTitle" aria-label="Titre du document" placeholder="Titre du document">
+   <label class="filing">Dossier<input id="folderName" list="folderOptions" placeholder="Sans dossier" maxlength="35"></label><datalist id="folderOptions"></datalist>
+   <p id="stats"></p><div id="items"></div>
+   <button id="addSection">＋ Ajouter une section</button>
+  </aside>
+  <div class="editor">
+   <div class="editHeading"><input id="heading" placeholder="Titre de la section" aria-label="Titre de la section">
+   <button id="moveUp" aria-label="Monter la section" title="Monter">↑</button><button id="moveDown" aria-label="Descendre la section" title="Descendre">↓</button><button id="removeSection" title="Retirer la section" aria-label="Retirer la section">−</button></div>
+   <div class="writing">
+    <div id="formats" role="group" aria-label="Mise en forme">
+     <button data-edit="undo" aria-label="Annuler la modification" title="Annuler (⌘Z)">↶</button>
+     <button data-edit="redo" aria-label="Rétablir" title="Rétablir (⇧⌘Z)">↷</button>
+     <span></span>
+     <button data-edit="bold" title="Gras (⌘B)" aria-label="Gras"><b>G</b></button>
+     <button data-edit="italic" title="Italique (⌘I)" aria-label="Italique"><em>I</em></button>
+     <button data-edit="underline" title="Souligner (⌘U)" aria-label="Souligner"><u>S</u></button>
+     <span></span><button data-edit="removeFormat" title="Effacer la mise en forme" aria-label="Effacer la mise en forme">Tₓ</button>
+     <small id="wordCount"></small>
+    </div>
+    <div id="delivery" role="group" aria-label="Prise de parole">
+     <button id="breath">Ⅱ　Respirer</button>
+     <button id="stress">Á　Accentuer</button>
+     <button id="direction">◇　Indication</button>
+    </div>
+    <div id="bodyText" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Texte à lire" data-hint="Écris ton discours ici…" spellcheck="true"></div>
+   </div>
+   <label for="questions">Questions possibles</label><textarea id="questions" rows="2" placeholder="Une question par ligne, si besoin"></textarea>
+   <div class="line"><label for="editPreview">Aperçu de la réponse</label><i></i><button id="useExcerpt">Utiliser le début du texte</button></div>
+   <input id="editPreview" aria-describedby="previewNote" autocomplete="off">
+   <p id="previewNote"></p>
+   <div class="sample"><div class="pill"><small>Suggestion</small><span id="sampleText"></span></div></div>
+  </div>
+ </div>
+ <div class="bar actions"><small>Exporte une copie pour garder tes modifications.</small><i></i>
+  <button id="cancel">Annuler</button><button id="keep">Garder dans la bibliothèque</button><button id="rehearse">Répéter</button><button id="apply">Configurer</button>
+ </div>
+</dialog>
+<script src="recherche.js"></script><script src="contexte.js"></script><script src="suivi.js"></script><script src="notes.js"></script>
+<script>
+const source=`
+# Entretien professionnel
+
+## Présentation {#presentation}
+? Pouvez-vous vous présenter ?
+Je suis développeur full-stack depuis cinq ans et je suis spécialisé dans la conception d’applications web et mobiles.
+J’aime travailler avec les équipes produit, du premier croquis à la mise en ligne.
+
+## Projet marquant {#projet}
+? De quel projet êtes-vous le plus fier ?
+= Refonte mobile avec trois développeurs
+J’ai accompagné une équipe de trois développeurs dans la refonte de notre application mobile.
+Nous avons commencé par observer les utilisateurs pour identifier les étapes qui les ralentissaient.
+
+## Difficulté {#obstacle}
+? Comment avez-vous géré un imprévu ?
+= Retard du fournisseur, priorité au parcours principal
+À deux semaines du lancement, notre fournisseur a annoncé un retard.
+J’ai proposé de livrer le parcours principal en premier, puis les fonctions secondaires.
+
+## Motivation {#motivation}
+? Pourquoi nous rejoindre ?
+= Suivre un produit dans la durée et accompagner les recrues
+Ce qui m’attire chez vous, c’est la possibilité de suivre un produit dans la durée.
+J’aimerais aussi accompagner les développeurs qui rejoignent l’équipe.
+`
+let currentNotes=parseNotes(source), sections=currentNotes.entries
+const $=id=>document.getElementById(id)
+function locate(text){
+ const current=$('section').selectedIndex
+ const local=match(sections[current].words,text,pos)
+ if($('cross').checked && sections.length>1){
+  const ranked=sections.map(({words},id)=>({id,...match(words,text,id===current?pos:0)})).sort((a,b)=>b.score-a.score)
+  const best=ranked[0]
+  if(best.end>=0 && best.score>=3 && best.id!==current && best.score>=ranked[1].score+2)return best
+  if(best.score>=3 && ranked[1].score===best.score)return null
+ }
+ return local.end<0?null:{...local,id:current}
+}
+let questionIndexCache
+function fillMenus(){
+ $('section').replaceChildren()
+ $('question').replaceChildren()
+ $('examplesQ').replaceChildren(...sections.flatMap(s=>s.questions.map(q=>new Option(q,q))))
+ liveThread=newThread()
+ questionIndexCache=indexQuestions(sections)
+ sections.forEach(({name,questions},i)=>{
+  $('section').add(new Option(name,i))
+  for(const q of questions)$('question').add(new Option(q,i))
+ })
+ $('question').add(new Option('Question sans réponse',-1))
+}
+fillMenus()
+$('question').value=2
+let pos=0,list=[],timer,mode,readingSpeed=140
+function align(){
+ if(!list.length)return
+ const current=list[Math.min(pos,list.length-1)]
+ const shift=Math.min(current.offsetTop-list[0].offsetTop,Math.max(0,$('words').offsetHeight-$('read').clientHeight))
+ $('words').style.transform='translateY(-'+shift+'px)'
+}
+function show(n){
+ pos=Math.max(0,Math.min(list.length,n))
+ for(const c of $('words').querySelectorAll('.cue')){
+  c.classList.toggle('passed',+c.dataset.index<pos)
+  c.classList.toggle('now',+c.dataset.index===pos)
+ }
+ list.forEach((el,i)=>el.className=i<pos?'past':'')
+ align()
+ $('counter').textContent=Math.min(pos+1,list.length)+' / '+list.length
+}
+function stop(){clearInterval(timer);timer=null;$('play').textContent='▶'}
+function load(){
+ stop();$('words').replaceChildren()
+ const entry=sections[$('section').selectedIndex]
+ let offset=0,ci=0
+ const cues=entry.cues||[]
+ list=entry.words.map((w,listIndex)=>{
+ const span=document.createElement('span');offset=entry.body.indexOf(w,offset)
+ while(ci<cues.length&&cues[ci].at<=offset){
+   const cue=cueNode(cues[ci++],true)
+   cue.dataset.index=listIndex
+   $('words').append(cue,' ')
+ }
+ paintText(span,w,entry.styles?.slice(offset,offset+w.length))
+ offset+=w.length;$('words').append(span,' ');return span
+ });
+ while(ci<cues.length){const cue=cueNode(cues[ci++],true);cue.dataset.index=list.length;$('words').append(cue)}
+ show(0)
+}
+$('section').onchange=load;load()
+function step(d){stop();show(pos+d)}
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('reset').onclick=load
+$('play').onclick=()=>{
+ if(timer)return stop()
+ if(pos===list.length)show(0)
+ $('play').textContent='Ⅱ';pulse()
+ function advance(){
+  const pause=[...$('words').querySelectorAll('.cue.now')].reduce((sum,c)=>sum+Number(c.dataset.pause||0),0)
+  if(pos===list.length&&!pause)return stop()
+  timer=setTimeout(()=>{
+   if(pos===list.length)return stop()
+   show(pos+1);advance()
+  },pause*1000+(pos===list.length?0:60000/readingSpeed))
+ }
+ advance()
+}
+let delta=0
+$('read').onwheel=e=>{e.preventDefault();delta+=e.deltaY;if(Math.abs(delta)>28){step(Math.sign(delta));delta=0}}
+const island=$('island'), lines=$('lines')
+let width=580, rows=4
+function layout(){
+ const w=Math.min(Math.max(350,width),innerWidth-48)
+ island.classList.toggle('narrow',w<420)
+ island.style.setProperty('--wide',w+'px')
+ const leading=parseInt(getComputedStyle(island).getPropertyValue('--leading'))
+ lines.max=Math.max(1,Math.min(12,Math.floor((innerHeight-180)/leading)))
+ lines.value=Math.max(1,Math.min(rows,+lines.max))
+ island.style.setProperty('--lines',lines.value)
+ align()
+}
+function setRows(n){
+ rows=Math.max(1,Math.min(+lines.max,Math.round(n)))
+ layout()
+}
+lines.oninput=()=>{if(lines.valueAsNumber>=1 && lines.valueAsNumber<=+lines.max)setRows(lines.valueAsNumber)}
+lines.onchange=()=>setRows(lines.valueAsNumber||rows)
+lines.onkeydown=e=>{if(e.key==='Enter')lines.blur()}
+for(const handle of document.querySelectorAll('.grip')){
+ handle.onpointerdown=e=>{
+  if(e.button!==0)return
+  e.preventDefault()
+  const initial=island.offsetWidth, count=+lines.value
+  const height=parseInt(getComputedStyle(island).getPropertyValue('--leading'))
+  handle.setPointerCapture(e.pointerId)
+  island.classList.add('dragging')
+  handle.onpointermove=event=>{
+   if(handle.id==='bottom')setRows(count+(event.clientY-e.clientY)/height)
+   else{
+    width=Math.min(innerWidth-48,Math.max(350,initial+(event.clientX-e.clientX)*(handle.id==='left'?-2:2)))
+    layout()
+   }
+  }
+  handle.onlostpointercapture=()=>{
+   handle.onpointermove=null
+   island.classList.remove('dragging')
+  }
+ }
+}
+function state(level){
+ island.classList.toggle('small',level!==0)
+ island.classList.toggle('bare',level===2)
+ $('inner').inert=level!==0
+ $('toggle').setAttribute('aria-expanded',String(!level))
+ $('toggle').title=['Réduire · Échap','Ouvrir · Échap pour masquer les indicateurs','Ouvrir le prompteur'][level]
+ if(level){stop();fold()}
+ else align()
+}
+$('toggle').onclick=()=>state(island.classList.contains('small')?0:1)
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Escape'||island.hidden||document.querySelector('dialog[open]')||document.body.classList.contains('home')||!$('quick').hidden)return
+ if(suggestion.classList.contains('expanded')){fold();$('toggle').focus()}
+ else if(!$('panel').hidden)$('panel').hidden=true
+ else state(island.classList.contains('small')?2:1)
+})
+const reduced=matchMedia('(prefers-reduced-motion:reduce)')
+let pulseUntil=0,frame
+function wave(time){
+ const moving=!reduced.matches&&!document.documentElement.classList.contains("slow")&&(timer||time<pulseUntil)
+ const phase=moving?time*.009:0
+ const amp=moving?7+2.7*Math.sin(time*.013):5
+ document.querySelectorAll('#wave path').forEach((path,i)=>{
+  let d=''
+  for(let x=1;x<=59;x++){
+   const envelope=Math.sin(Math.PI*(x-1)/58)**2
+   const y=12+amp*envelope*Math.sin(x*.31+phase+i*1.3)*(1-i*.13)
+   d+=(x===1?'M':'L')+x+' '+y.toFixed(2)
+  }
+  path.setAttribute('d',d)
+ })
+ frame=moving?requestAnimationFrame(wave):null
+}
+function pulse(){
+ pulseUntil=performance.now()+850
+ if(!frame)wave(performance.now())
+}
+window.onresize=layout
+layout();state(0);wave(0)
+function panel(q){
+ if(!q)stop()
+ mode=q;$('crossLabel').hidden=q;$('panel').hidden=false;$('said').hidden=q;$('heardQuestion').hidden=!q
+ if(q)$('heardQuestion').value=$('question').selectedOptions[0]?.textContent||''
+ $('title').textContent=q?'Interlocuteur · audio simulé':'Ma voix · transcription simulée'
+ $('hint').textContent=q?'En appel, utilise un casque ou des écouteurs pour séparer les voix. Écris une question ou choisis un exemple. Le micro reste coupé.':'Saisis les mots prononcés, par exemple « notre fournisseur a annoncé un retard ». Aucun micro utilisé.'
+ $('status').textContent=''
+ if($('island').classList.contains('small'))$('toggle').click()
+}
+$('voice').onclick=()=>panel(false);$('ai').onclick=()=>panel(true)
+$('closePanel').onclick=()=>$('panel').hidden=true
+$('go').onclick=()=>{
+ state(0)
+ if(mode){
+ const text=$('heardQuestion').value
+ const result=nextTurn(questionIndexCache,liveThread,text)
+ liveThread=result.next
+ if(!result.ignore)receive(result.id,text,result.excerpt)
+ if(result.id<0)$('status').textContent=result.why
+ }else{
+ stop();pulse()
+ const result=locate($('said').value)
+ if(!result){$('status').textContent='Correspondance insuffisante ou ambiguë. Position conservée.';return}
+ const {id,end}=result
+ if(id!==$('section').selectedIndex){$('section').selectedIndex=id;load()}
+ show(end+1)
+ $('status').textContent=sections[id].name+' · Dernier repère « '+list[end].textContent+' »'
+
+ }
+}
+$('view').onclick=()=>{
+ stop();$('panel').hidden=true
+ const audience=$('island').hidden=!$('island').hidden
+ $('view').textContent=audience?'Simulation · fenêtre seule · Retour au Mac':'Vue du public ↗'
+ $('prepare').hidden=$('model').hidden=$('voice').hidden=$('ai').hidden=audience
+ if(!audience)syncControls()
+ document.querySelector('nav').style.visibility=audience?'hidden':'visible'
+ if(!audience)show(pos)
+}
+
+document.querySelector('time').textContent=new Date().toLocaleTimeString('fr',{hour:'2-digit',minute:'2-digit'})
+</script><script src="suggestions.js"></script><script src="prepare.js"></script><script src="essai.js"></script><script src="questions.js"></script><script src="dialogue.js"></script><script src="debut.js"></script><script src="acces.js"></script><script src="reglages.js"></script><script src="desk.js"></script></body></html>

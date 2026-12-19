@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Prompt</string>
+  <key>CFBundleDisplayName</key><string>Prompt</string>
+  <key>CFBundleIdentifier</key><string>local.prompt.Prompt</string>
+  <key>CFBundleExecutable</key><string>Prompt</string>
+  <key>CFBundleIconFile</key><string>Prompt</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>fr</string></array>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSMultipleInstancesProhibited</key><true/>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSSupportsAutomaticTermination</key><false/>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Prompt transcribes your voice on this Mac to advance your notes while you read. Nothing is recorded or sent.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Prompt transcribes your voice on this Mac to follow your reading. Nothing is recorded or sent.</string>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Notes Prompt</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array><string>net.daringfireball.markdown</string><string>public.plain-text</string></array>
+    </dict>
+  </array>
+</dict>
+</plist>

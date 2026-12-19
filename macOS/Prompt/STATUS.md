@@ -1,0 +1,143 @@
+# Prompt for macOS · V1 status
+
+State on 19 December 2026. Every result is qualified as **tested on Mac**, **tested on simulated data**, **failed** or **not tested**.
+
+## Configuration and commands
+
+- Mac16,1, Apple M4, macOS 27.2.1 (26B131), Swift 6.4, Xcode 27.0. Built-in notch display 1512 × 982 and an external 1920 × 1080 display.
+- SwiftPM package `macOS/Prompt/`, no `.xcodeproj`. `PromptCore` (core, no views), `Prompt` (AppKit and SwiftUI), `PromptCoreTests`.
+- Release build, ad hoc signature, identifier `local.prompt.Prompt`. macOS 14 minimum, provisional.
+- `xcode-select` points at the Command Line Tools, which lack the SwiftUI macro plugin. Build with Xcode through `DEVELOPER_DIR` without changing `xcode-select`.
+
+```sh
+cd macOS/Prompt
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+swift test                         # 48 tests, 5 suites
+scripts/build-app.sh release       # produces build/Prompt.app
+open build/Prompt.app
+
+# Scripted on-device diagnostics, with isolated data and settings
+PROMPT_SUPPORT_DIR=/tmp/prompt-diag PROMPT_SNAPSHOT_DIR=/tmp/prompt-diag \
+  build/Prompt.app/Contents/MacOS/Prompt --diagnostic lot1
+
+# On-device model trial on the fictitious corpus (no microphone, no network)
+PROMPT_CORPUS=$PWD/../../tests/conversation-v1.json \
+  build/Prompt.app/Contents/MacOS/Prompt --diagnostic model-trial
+```
+
+| Diagnostic | What it exercises |
+|---|---|
+| `lot1` … `lot5` | The acceptance path of each lot |
+| `model-trial` | The on-device language model on the 14 fictitious cases |
+| `language` | The French table, format errors in both languages, live language switch |
+| `spring` | Panel spring animations, hover and resize |
+| `indicators` | Opens an animated gallery of listening indicators, simulated voice |
+| `buttons` | Renders a contact sheet of play-button looks |
+
+Environment: `PROMPT_SUPPORT_DIR` (isolated data, required), `PROMPT_SNAPSHOT_DIR` (PNG snapshots of the views, rendered in process), `PROMPT_LANGUAGE` (`english`, `french`), `PROMPT_KEYS` (file of text keys to check against the French table). For the trial: `PROMPT_CORPUS`, `PROMPT_RUNS` (3 by default), `PROMPT_VARIANT` (`direct`, `check`, `steps`, `reason`), `PROMPT_TRACE`, `PROMPT_CONTEXT_ONLY`.
+
+## Reference results
+
+- Web mock-up, `node --test tests/{format,suivi,recherche,contexte,conversation-v1}.cjs`: 127 passed, Node 22.18. Tested on simulated data.
+- Playwright interface scenarios: not tested, Playwright is not installed in the repository.
+- `experiments/PromptCaptureLab`: absent. Results of the sharing laboratory: not tested.
+- `swift test`: 48 tests passed in 5 suites. Tested on simulated data.
+
+## Lot 1 · Reader without audio
+
+Done: floating panel under the camera, three heights (reading, compact, notch), manual stepping, click on a word, scroll wheel, sections, hide with ⌃⌥⌘H and paused resume at the same word, status-bar menu, end of session.
+
+- Tested on Mac (`--diagnostic lot1`): panel on the notch display, frames 600 × 186 (reading), 600 × 83 (compact), 355 × 32 (notch). Global shortcut registered. Hide → invisible and paused. Reveal → paused at word 8. The panel does not take focus and the other application stays in front. The session ends with no leftover window.
+- Not tested: overlay above a full-screen application, Spaces and Stage Manager, hover with a real mouse, a target screen without a notch.
+
+## Lot 2 · Format, library, saving
+
+Done: reader and writer of the format (port of `prototype/notes.js`), editor with styles and cues, library, recovery drafts, atomic saving, detection of external changes, rehearsal from the editor.
+
+- Tested on Mac (`--diagnostic lot2`, isolated data): draft created on the first change, section move with undo, saved file conforms, draft removed after saving, reopening identical, conflict detected without overwriting, incomplete document reported with a recoverable draft.
+- Not tested by hand: real Open and Save panels, Finder association and drag and drop, a really full disk.
+
+## Lot 3 · Settings and automatic reading
+
+Done: size, width, lines, pace, font, appearance, preview independent of the reader, persistence, automatic reading with cue pauses.
+
+- Tested on Mac (`--diagnostic lot3`, isolated preferences): defaults 23 / 580 / 4 / 140. The preview advances without moving the reader. Settings change without losing the current word. Persistence and restore. Simulated sleep notification → hidden, paused resume at word 8. Automatic mode paused by a manual gesture.
+- Not tested: a real screen change, real sleep and wake.
+- Open cosmetic issue: the preview header is too small. Slider tick marks removed; rendering not rechecked by eye.
+
+## Lot 4 · Voice following
+
+Done: lexical alignment (port of `prototype/suivi.js`, then extended), following applied by the session only, microphone opened only in voice reading, manual fallback when the microphone is lost. `SpeechAnalyzer` transcriber.
+
+- Tested on simulated data (`--diagnostic lot4`): no listening while paused, omissions caught up, repetition and remote voice ignored, provisional text advances word by word, microphone lost → manual mode at the same word.
+- Tested on Mac: transcription capability reported `needsDownload` on first check.
+- Tested on Mac: transcription language. The reader chooses it in the session set-up among the 45 languages on-device transcription offers, and the choice is kept. Default: the preferred system language with the same region, otherwise the usual region of the language (`fr-MU` → `fr_FR`, `en_ZZ` → `en_US`), otherwise English. A choice that becomes unavailable falls back to the default.
+- Tested on Mac by the owner: real microphone and transcription in French. It works; see the feedback sections below.
+- Not tested: voice following in a language other than French. Alignment accepts any alphabetic script, but its ignored function words and hesitations are French ones, and languages written without spaces are not handled.
+
+## Lot 5 · Suggestions
+
+Done in the core: ten-minute in-memory conversation window, "section/paragraph" passages, numbered requests, validation of session / revision / request / membership, rejection of late results and of results based on an expired context, purge on stop and on hide. Suggestion capsule, deliberate transfer and "Resume" in the panel. Selector on Apple's on-device model (`SystemLanguageModel` only, output constrained to the identifiers and to "none").
+
+- Tested on simulated data (`swift test`, the 14 corpus cases with a scripted selector): suggestions off at start, reader's speech alone triggers no call, limits at 599 and 600 s, fourth follow-up, late result, outside the document, expired context, looking at a proposal, context destroyed.
+- Tested on simulated data (`--diagnostic lot5`, scripted selector): capsule shown, cursor unchanged, transfer to `obstacle` paused, resume at word 8, hide → no turn kept, suggestions and source off, no reactivation on reveal.
+- Tested on Mac (`--diagnostic model-trial`, fictitious text, 3 runs per case): on-device model available, French supported, cold start 7.4 s.
+
+| Measure | Question only | With context |
+|---|---|---|
+| Correct passages / expected | 12 / 24 | 18 / 24 |
+| Correct abstentions / expected | 6 / 15 | 6 / 15 |
+| Wrong topic | 21 | 15 |
+| Missed answers | 0 | 0 |
+| Median and maximum warm delay | 1.19 s · 2.82 s | 1.15 s · 1.62 s |
+
+One more variant, one run per case with context: asking the model for a short analysis before it chooses gives 8 / 8 correct passages but 2 / 5 abstentions, with a median delay of 3.2 s. The model can find a passage; it cannot recognise that the answer is missing.
+
+**The trial is not conclusive.** Context helps, but the model does not abstain when it should, and never answered outside the document. Two generic variants tried once each brought no gain: a check after the choice (4 / 8 passages, 3 / 5 abstentions), and rewording then choosing then checking (5 / 8, 3 / 5, median 3.3 s).
+
+**Owner decision, 19 December 2026: suggestions are postponed until after V1.** The lot 5 code stays in place, inactive. There is no "Suggestions" control in the application, and `attachSuggestions` is only called by the diagnostic.
+
+- Not done: remote audio capture (ScreenCaptureKit), headphone and consent confirmations, the "Suggestions" switch in the panel.
+- Not tested: the two-second delay with real audio, both real transcriptions.
+
+## Interface language
+
+Owner decisions, 19 December 2026: English and French, chosen by a setting. Settings → More options → Language: System, English, Français. "System" follows the Mac's preferred language. Source texts are English; the French table is `Sources/Prompt/Resources/fr.lproj/Localizable.strings`. The example follows the language (`interview.prompt.md` or `entretien.prompt.md`). Code, comments, tests and diagnostics are in English.
+
+- Tested on Mac (`--diagnostic language`): 262 French entries, no key in the code without a translation, format errors in both languages, live switch of the window title and of the menu bar.
+- Not tested by eye: the live switch on every screen, in particular the reader panel and the status-bar menu during a session.
+- Still French by design: the `jeu` keyword of the file format, the French test fixtures, and the prompt of the inactive suggestion model.
+
+## Voice following · owner feedback, 19 December 2026
+
+First try with a real microphone: following worked, but the text lagged by several seconds and the indicator next to the logo did not move. Second try: still two or three words behind, and sections had to be changed by hand.
+
+- Cause of the first lag: only final transcripts were used, and `SpeechTranscriber` finalises at the end of a sentence or after a pause. Cause of the remaining lag: two agreeing provisional hypotheses were required, plus three recognised words before any movement at the start of a sentence.
+- Fix: every provisional hypothesis is compared with the notes as it arrives. While what is heard runs along the text from the start of the phrase, each new word advances one word, with tolerance for one misheard, added or skipped word. Longer jumps keep the original thresholds. Off-script speech moves nothing. The cursor never goes backwards. Microphone buffer reduced from 4096 to 1024 samples.
+- Sections: in voice and automatic reading, the end of a section leads into the next one in document order, without a pause. The last section ends paused. If the end of a section is not recognised (eight words or fewer left) and the reader has started the next one, following moves there. The order is set in the editor by moving sections. Setting "Continue to the next section automatically", on by default.
+- Tested on simulated data: `swift test` (word by word, misheard word, skipped word, voice and automatic chaining, last section) and the lot diagnostics.
+- Tested on Mac by the owner: "much better". Further speed work is postponed. The delay of macOS transcription itself has not been measured.
+
+## Panel · owner feedback, 19 December 2026
+
+- **Spring animations.** The panel opens from the notch and changes size with a spring (response 0.36 s, damping 0.68): a slight overshoot, then it settles; velocity is kept when the target changes on the way. Hiding for privacy stays immediate, and reduced motion removes the animation. Tested on Mac (`--diagnostic spring`): opening from 205 × 32 to 600 × 186 with a maximum of 619 × 194, settled in about 0.7 s on the exact frame; to compact in 0.42 s; retargeting mid-flight without a jump.
+- **Leaving hover.** Controls used to stay 0.45 s before starting to disappear. Now 0.12 s. Tested on Mac: controls hidden 0.14 s after the pointer leaves.
+- **Resizing.** While dragging, the panel follows the pointer exactly; on release a spring brings it to the retained size (whole line, width rounded to 10) with a small bounce in the direction of the gesture. Tested on Mac by scripted trial: 4 → 5 lines, settled in 0.33 s (height) and 0.24 s (width).
+- **Resize pointer.** The pointer does not change over the handles (tested on Mac by the owner, failed). Probable cause, not verified: macOS only accepts a pointer change from the active application, and the prompter never takes focus. In place instead: the handle brightens and a drawn double-arrow badge appears. The private API workaround was declined by the owner.
+- **Pointing hand on buttons.** Requested on every button. Not tested by eye. On the panel it is subject to the same limit; it should work in the library, the editor and the settings.
+- **Controls.** The whole section pill opens the menu. Play controls are centred in three columns. Play button: six looks in `PlayButtonLook`; the owner chose `glass`.
+- **Listening indicator.** Six looks in `VoiceIndicatorLook`; the owner chose `spectrum`. It follows the microphone level; only a number leaves the audio source.
+
+## Lot 6 · Delivery review
+
+- Checked by reading the code: no network call in `Sources/` (no `URLSession`, no remote URL, no `PrivateCloudComputeLanguageModel`). The conversation is never written to disk. On disk: the user's documents, drafts, library, resume point, settings.
+- Distribution: ad hoc signature for local use. No Developer ID identity, no notarisation, no sandbox. Nothing is published.
+- Not tested: the protocol in `docs/Validation.md` with two devices; invisibility during screen sharing (no guarantee is claimed).
+
+## To be validated by the owner
+
+1. Run `open build/Prompt.app`, start reading the example, then put another application in full screen and check that the panel stays visible. Also try Stage Manager and a second Space.
+2. Open, save as, and drag a `.prompt.md` from the Finder.
+3. Put the Mac to sleep while reading, then check the paused resume at the same word.
+4. Switch the language in the settings during a session and look at every screen.
+5. Screen sharing with a second device, following `docs/Validation.md`.

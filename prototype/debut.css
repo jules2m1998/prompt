@@ -1,0 +1,27 @@
+#debut{position:relative;max-height:100%;width:min(490px,100%);text-align:center;overflow:auto;min-height:0;box-shadow:var(--shadow);font-size:16px}
+#debut .lights{position:absolute;top:17px;left:10px;z-index:1;pointer-events:none}
+#debut>div:not(.lights){padding:48px 32px 30px;animation:appearFirst .34s ease-out}
+@keyframes appearFirst{from{opacity:0;transform:translateY(6px)}}
+#debut .firstTitle{font:500 clamp(26px,4vw,36px)/1.13 Georgia,serif;letter-spacing:-1.4px}
+#debut p{color:var(--secondary);line-height:1.46;margin:13px auto 24px}
+#debut button{display:flex;width:min(100%,286px);min-height:42px;margin:9px auto 0;font-size:15px;border-radius:12px}
+#debut .firstLink{background:none;color:var(--accent);font-size:14px;margin:3px auto}
+#debut .firstLink:hover{text-decoration:underline}
+#debut .muted{font-size:13px}
+#debut #firstWelcome{padding-top:0}
+.firstArt{height:clamp(126px,24vh,213px);margin:0 -32px 22px;display:grid;place-items:end center;position:relative;isolation:isolate}
+.firstArt:before{content:"";position:absolute;inset:0;z-index:-1;background:var(--landscape) center 48%/cover;mask-image:linear-gradient(black 48%,transparent)}
+.firstArt img,#firstFinish img{filter:drop-shadow(0 7px 10px #5a35162e)}
+.copyApp{display:flex;align-items:center;justify-content:center;gap:6%;color:var(--secondary);margin:34px auto 26px}
+.copyApp div{display:grid;justify-items:center;gap:4px;color:var(--ink);font-size:14px}
+#dragApp{width:98px;cursor:grab}
+#dropApp.over svg{filter:drop-shadow(0 0 9px #159afa);transform:scale(1.06)}
+#firstInstall>.muted:last-child{margin-top:18px}
+#firstText{background:var(--control);border:1px solid var(--line);border-radius:13px;width:100%;padding:15px;resize:vertical;margin-top:20px;line-height:1.5}
+#firstFinish .firstTitle{margin-top:20px}
+body.firstRead footer,body:has(#debut:not([hidden])) #homeWindow{display:none}
+#firstBar{margin:12px auto 20px;display:flex;align-items:center;gap:10px;padding:8px 10px 8px 18px;border-radius:17px;max-width:94vw;flex-wrap:wrap;justify-content:center}
+#firstTip{font-size:13px;margin-right:6px}
+body.firstRead article{margin-top:max(142px,14vh);height:clamp(355px,100svh - 250px,730px)}
+@media(prefers-reduced-motion:reduce){#debut>div{animation:none!important}}
+.copyApp svg{position:static;width:98px;height:98px}.copyApp>svg{width:20%;height:36px}

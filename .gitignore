@@ -1,0 +1,11 @@
+# Build output
+macOS/Prompt/.build/
+macOS/Prompt/build/
+.swiftpm/
+
+# Historical snapshots of the design phase, kept locally
+*.zip
+
+# macOS and editors
+.DS_Store
+.claude/settings.local.json

@@ -1,0 +1,683 @@
+import AppKit
+import Carbon.HIToolbox
+import SwiftUI
+import PromptCore
+
+/// Global hide shortcut, ⌃⌥⌘H by default. The only global action.
+final class GlobalHotKey {
+    private var ref: EventHotKeyRef?
+    private var handler: EventHandlerRef?
+    private let action: () -> Void
+    private(set) var isRegistered = false
+
+    init(keyCode: UInt32 = UInt32(kVK_ANSI_H), modifiers: UInt32 = UInt32(controlKey | optionKey | cmdKey),
+         action: @escaping () -> Void) {
+        self.action = action
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        let pointer = Unmanaged.passUnretained(self).toOpaque()
+        InstallEventHandler(GetApplicationEventTarget(), { _, _, userData in
+            guard let userData else { return noErr }
+            let me = Unmanaged<GlobalHotKey>.fromOpaque(userData).takeUnretainedValue()
+            DispatchQueue.main.async { me.action() }
+            return noErr
+        }, 1, &spec, pointer, &handler)
+        let id = EventHotKeyID(signature: OSType(0x50524D54), id: 1) // 'PRMT'
+        let status = RegisterEventHotKey(keyCode, modifiers, id, GetApplicationEventTarget(), 0, &ref)
+        isRegistered = status == noErr && ref != nil
+    }
+
+    deinit {
+        if let ref { UnregisterEventHotKey(ref) }
+        if let handler { RemoveEventHandler(handler) }
+    }
+}
+
+/// Connects the reading session to the panel, the status menu and the screens.
+final class SessionController: NSObject, NSMenuDelegate {
+    let session: ReadingSession
+    let documentTitle: String
+    let sourceURL: URL?
+    private let model = PrompterModel()
+    private let panel = PrompterPanel()
+    private lazy var panelSpring = PanelSpring(panel: panel)
+    private let autoReader: AutoReader
+    private var settings: ReaderSettings
+    /// Adjustments for the current session, separate from the shared settings.
+    private var sessionWidth: Double
+    private var sessionLines: Int
+    private var screen: NSScreen?
+    private var statusItem: NSStatusItem?
+    private var hotKey: GlobalHotKey?
+    private var hovering = false
+    private var hoverWork: DispatchWorkItem?
+    private var observers: [NSObjectProtocol] = []
+    private var pausedForSettings = false
+    /// Voice follow, independent of the suggestion model.
+    private let voiceSource: TranscriptionSource?
+    private let voiceFollower: VoiceFollower
+    private var listening = false
+    private var listeningStamp: ResultStamp?
+    private var noticeWork: DispatchWorkItem?
+    /// Suggestions: present only in simulated trials for now.
+    private(set) var suggestions: SuggestionCoordinator?
+    private var remoteSource: TranscriptionSource?
+    private var suggestionPinned = false
+    private var suggestionHover = false
+    private(set) var lastVoiceAbstention: LexicalAlignment.Abstention?
+
+    var onEnd: (() -> Void)?
+    var onChange: (() -> Void)?
+    /// Return to editing after the rehearsal.
+    var fromEditor = false
+    var onShowLibrary: (() -> Void)?
+    var onShowSettings: (() -> Void)?
+    private(set) var hotKeyAvailable = false
+
+    init(document: NotesDocument, sourceURL: URL?, sectionIndex: Int, wordIndex: Int = 0, mode: ReadingMode,
+         settings: ReaderSettings, preferredScreen: NSScreen?, voiceSource: TranscriptionSource? = nil) {
+        // Without a transcription source, voice follow falls back to manual.
+        let mode = mode == .voice && voiceSource == nil ? ReadingMode.manual : mode
+        session = ReadingSession(document: document, sectionIndex: sectionIndex, wordIndex: wordIndex, mode: mode)
+        self.voiceSource = voiceSource
+        voiceFollower = VoiceFollower(session: session)
+        documentTitle = document.title
+        self.sourceURL = sourceURL
+        self.settings = settings
+        session.continuesToNextSection = settings.continueSections
+        sessionWidth = settings.width
+        sessionLines = settings.lines
+        autoReader = AutoReader(session: session, scheduler: MainScheduler(), wordsPerMinute: settings.wordsPerMinute)
+        super.init()
+        screen = Self.defaultScreen(startingFrom: preferredScreen)
+        configure()
+    }
+
+    /// Main screen with a built-in camera if available, otherwise the starting screen.
+    static func defaultScreen(startingFrom start: NSScreen?) -> NSScreen? {
+        let builtIn = NSScreen.screens.first { screen in
+            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return false }
+            return CGDisplayIsBuiltin(id) != 0
+        }
+        return builtIn ?? start ?? NSScreen.main ?? NSScreen.screens.first
+    }
+
+    private func configure() {
+        model.actions = PrompterActions(
+            togglePlay: { [weak self] in self?.session.togglePlay() },
+            step: { [weak self] in self?.session.step($0) },
+            seek: { [weak self] in self?.session.seek(to: $0) },
+            goToSection: { [weak self] in self?.session.goToSection($0) },
+            restart: { [weak self] in self?.session.restartSection() },
+            setLines: { [weak self] in self?.setSessionLines($0) },
+            adjustWidth: { [weak self] in self?.dragWidth($0) },
+            dragLines: { [weak self] in self?.dragLines($0) },
+            endResize: { [weak self] in self?.endResize($0) },
+            setPanelState: { [weak self] in self?.session.setPanelState($0) },
+            hide: { [weak self] in self?.session.hide() },
+            end: { [weak self] in self?.end() },
+            resume: { [weak self] in self?.session.resumeFromReturnPoint() },
+            hover: { [weak self] in self?.setHover($0) },
+            consultSuggestion: { [weak self] in self?.consultSuggestion($0) },
+            pinSuggestion: { [weak self] in self?.pinSuggestion() },
+            transferSuggestion: { [weak self] in self?.transferSuggestion() },
+            dismissSuggestion: { [weak self] in self?.dismissSuggestion() })
+        model.documentTitle = documentTitle
+        model.sectionNames = session.document.sections.map(\.name)
+
+        let host = NSHostingView(rootView: PrompterView(model: model))
+        // The window, not the content, decides the size: the spring may
+        // make it smaller than the content while it opens.
+        host.sizingOptions = []
+        host.autoresizingMask = [.width, .height]
+        panel.contentView = host
+        panel.keyHandler = { [weak self] in self?.handleKey($0) ?? false }
+
+        session.onChange = { [weak self] in self?.sessionChanged() }
+        voiceSource?.onSegment = { [weak self] in self?.heard($0) }
+        voiceSource?.onFailure = { [weak self] in self?.voiceFailed($0) }
+        voiceSource?.onLevel = { [weak self] in self?.heardLevel($0) }
+        hotKey = GlobalHotKey { [weak self] in self?.toggleHidden() }
+        hotKeyAvailable = hotKey?.isRegistered ?? false
+
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                            object: nil, queue: .main) { [weak self] _ in self?.screensChanged() })
+        observers.append(center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: panel, queue: .main) {
+            [weak self] _ in self?.refreshControls() })
+        observers.append(center.addObserver(forName: NSWindow.didResignKeyNotification, object: panel, queue: .main) {
+            [weak self] _ in self?.refreshControls() })
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
+                     NSWorkspace.sessionDidResignActiveNotification] {
+            // Sleep, lock, user switch: suspend and hide.
+            observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.session.hide()
+            })
+        }
+        observers.append(workspace.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) {
+                [weak self] _ in self?.sessionChanged() })
+
+        installStatusItem()
+        sessionChanged()
+    }
+
+    func start() {
+        sessionChanged()
+    }
+
+    // MARK: Settings
+
+    func apply(settings new: ReaderSettings) {
+        let old = settings
+        settings = new
+        if new.width != old.width { sessionWidth = new.width }
+        if new.lines != old.lines { sessionLines = new.lines }
+        autoReader.wordsPerMinute = new.wordsPerMinute
+        session.continuesToNextSection = new.continueSections
+        sessionChanged()
+    }
+
+    /// Opening settings pauses reading. Resuming is deliberate.
+    func pauseForSettings() {
+        session.pause()
+    }
+
+    private var reduceMotion: Bool {
+        settings.reduceMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    private func setSessionLines(_ value: Int) {
+        sessionLines = min(max(1, value), model.maxLines)
+        sessionChanged()
+    }
+
+    // While a handle is dragged the panel follows the pointer exactly; the
+    // spring only takes over on release, to settle on the final size.
+    private var resizing = false
+    private var linesDragBase: Int?
+    private var linesDragOffset: CGFloat = 0
+
+    private func dragWidth(_ delta: CGFloat) {
+        resizing = true
+        adjustSessionWidth(delta)
+    }
+
+    private func dragLines(_ translation: CGFloat) {
+        resizing = true
+        let base = linesDragBase ?? sessionLines
+        linesDragBase = base
+        let lineHeight = ReadingTextView.lineHeight(fontSize: settings.fontSize)
+        let height = min(max(CGFloat(base) * lineHeight + translation, lineHeight), CGFloat(model.maxLines) * lineHeight)
+        let lines = min(max(1, Int((height / lineHeight).rounded())), model.maxLines)
+        linesDragOffset = height - CGFloat(lines) * lineHeight
+        sessionLines = lines
+        sessionChanged()
+    }
+
+    private func endResize(_ release: CGSize) {
+        guard resizing else { return }
+        resizing = false
+        linesDragBase = nil
+        linesDragOffset = 0
+        sessionWidth = (sessionWidth / 10).rounded() * 10
+        sessionChanged()
+        guard !reduceMotion else { return }
+        // Carries the gesture on, with a minimum so the release is felt.
+        func push(_ v: CGFloat) -> CGFloat {
+            v == 0 ? 0 : (v < 0 ? -1 : 1) * min(max(abs(v) * 0.35, 140), 420)
+        }
+        panelSpring.kick(CGSize(width: push(release.width), height: push(release.height)))
+    }
+
+    private func adjustSessionWidth(_ delta: CGFloat) {
+        sessionWidth = min(max(ReaderSettings.widthRange.lowerBound, sessionWidth + Double(delta)),
+                           ReaderSettings.widthRange.upperBound)
+        sessionChanged()
+    }
+
+    // MARK: Synchronisation
+
+    // MARK: Suggestions
+
+    /// Attaches a selector and a remote source. Suggestions stay
+    /// off until explicitly turned on.
+    func attachSuggestions(selector: PassageSelector, remote: TranscriptionSource, clock: Scheduler = MainScheduler()) {
+        let coordinator = SuggestionCoordinator(session: session, selector: selector, clock: clock)
+        coordinator.onChange = { [weak self] in self?.suggestionChanged() }
+        suggestions = coordinator
+        remoteSource = remote
+        remote.onSegment = { [weak self] in self?.suggestions?.heard($0) }
+        remote.onFailure = { [weak self] _ in
+            // Remote audio unavailable: disable and purge, keep the following.
+            self?.setSuggestions(enabled: false)
+            self?.show(notice: L("Suggestions stopped"))
+        }
+    }
+
+    func setSuggestions(enabled: Bool) {
+        guard let suggestions else { return }
+        if enabled {
+            suggestions.enable()
+            remoteSource?.start()
+        } else {
+            remoteSource?.stop()
+            suggestions.disable()
+        }
+        suggestionChanged()
+    }
+
+    private func suggestionChanged() {
+        if suggestions?.current == nil { suggestionPinned = false; suggestionHover = false }
+        model.suggestionPreview = suggestions?.current?.preview
+        model.suggestionExcerpt = suggestions?.current?.excerpt ?? ""
+        model.suggestionExpanded = suggestions?.current != nil && (suggestionPinned || suggestionHover)
+        suggestions?.setConsulting(model.suggestionExpanded)
+        if !session.isEnded { layoutPanel() }
+    }
+
+    private func consultSuggestion(_ hovering: Bool) {
+        suggestionHover = hovering
+        suggestionChanged()
+    }
+
+    private func pinSuggestion() {
+        suggestionPinned.toggle()
+        suggestionChanged()
+    }
+
+    /// Deliberate transfer. Remembers document, revision, section and word.
+    func transferSuggestion() {
+        guard let suggestion = suggestions?.current else { return }
+        suggestions?.dismiss()
+        session.transfer(toSection: suggestion.passage.sectionIndex, wordIndex: suggestion.passage.wordIndex)
+    }
+
+    func dismissSuggestion() {
+        suggestions?.dismiss()
+    }
+
+    // MARK: Voice follow
+
+    /// Smoothed microphone level for the wave: quick to rise, slower to fall.
+    private func heardLevel(_ level: Double) {
+        guard listening else { return }
+        let current = model.voiceLevel.value
+        model.voiceLevel.value = level > current ? level : current * 0.8 + level * 0.2
+    }
+
+    /// The microphone is only listened to during active voice reading.
+    private func syncVoice() {
+        let shouldListen = session.mode == .voice && !session.isPaused && !session.isEnded
+            && session.panelState != .hidden && voiceSource != nil
+        if shouldListen && !listening {
+            listening = true
+            voiceFollower.reset()
+            listeningStamp = session.stamp
+            voiceSource?.start()
+        } else if !shouldListen && listening {
+            listening = false
+            listeningStamp = nil
+            voiceSource?.stop()
+            voiceFollower.reset()
+        }
+        if model.voiceLevel.listening != listening {
+            model.voiceLevel.listening = listening
+            model.voiceLevel.value = 0
+        }
+    }
+
+    private func heard(_ segment: TranscriptSegment) {
+        guard listening, let stamp = listeningStamp else { return }
+        let proposal = voiceFollower.receive(segment, stamp: stamp)
+        lastVoiceAbstention = proposal.abstention
+        // The reader's voice also helps understand follow-up questions.
+        suggestions?.heard(segment)
+    }
+
+    /// Microphone lost or transcription unavailable: stop following,
+    /// keep the word, offer manual reading.
+    private func voiceFailed(_ reason: String) {
+        guard session.mode == .voice else { return }
+        listening = false
+        listeningStamp = nil
+        voiceSource?.stop()
+        voiceFollower.reset()
+        session.mode = .manual
+        session.pause()
+        show(notice: reason + " · " + L("manual reading"))
+        sessionChanged()
+    }
+
+    func show(notice: String) {
+        noticeWork?.cancel()
+        model.notice = notice
+        NSAccessibility.post(element: panel, notification: .announcementRequested,
+                             userInfo: [.announcement: notice, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        let work = DispatchWorkItem { [weak self] in self?.model.notice = nil }
+        noticeWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: work)
+    }
+
+    var isListening: Bool { listening }
+    var voiceLevel: VoiceLevel { model.voiceLevel }
+
+    private func sessionChanged() {
+        autoReader.sync()
+        syncVoice()
+        guard !session.isEnded else { return }
+        model.section = session.section
+        model.sectionIndex = session.sectionIndex
+        model.wordIndex = session.wordIndex
+        model.counter = session.counterText
+        model.isPaused = session.isPaused
+        model.mode = session.mode
+        model.panelState = session.panelState
+        model.atSectionEnd = session.isAtSectionEnd
+        model.hasReturnPoint = session.returnPoint != nil
+        model.fontSize = settings.fontSize
+        model.typeface = settings.typeface
+        model.reduceMotion = reduceMotion
+        layoutPanel()
+        updateStatusItem()
+        onChange?()
+    }
+
+    private func layoutPanel() {
+        guard session.panelState != .hidden, let screen else {
+            // Hiding: remove every private surface, suspend the sources
+            // and purge the suggestion context.
+            // Privacy first: hiding is immediate, never animated.
+            panelSpring.stop()
+            panel.orderOut(nil)
+            if suggestions?.isEnabled == true {
+                remoteSource?.stop()
+                suggestions?.disable()
+                model.suggestionPreview = nil
+            }
+            return
+        }
+        let safeTop = screen.safeAreaInsets.top
+        let header = max(safeTop, 32)
+        var notch: CGFloat = 0
+        if safeTop > 0, let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
+            notch = max(0, screen.frame.width - left.width - right.width)
+        }
+        model.headerHeight = header
+        model.notchWidth = notch
+
+        let lineHeight = ReadingTextView.lineHeight(fontSize: settings.fontSize)
+        let available = screen.visibleFrame.height * 0.72 - PrompterMetrics.controlsHeight - 40
+        model.maxLines = min(ReaderSettings.linesRange.upperBound, max(1, Int(available / lineHeight)))
+        model.lines = min(sessionLines, model.maxLines)
+
+        let maxWidth = screen.frame.width - 2 * PrompterMetrics.ear - 16
+        var width = min(CGFloat(sessionWidth), maxWidth)
+        var height = header
+        switch session.panelState {
+        case .reading:
+            height += linesDragOffset + PrompterMetrics.textTopPadding + CGFloat(model.lines) * lineHeight
+                + (model.showControls ? PrompterMetrics.controlsHeight : 0) + PrompterMetrics.bottomPadding
+        case .compact:
+            height += PrompterMetrics.textTopPadding + lineHeight + 12
+        default: break
+        }
+        if session.panelState != .notchOnly, model.suggestionPreview != nil {
+            height += 8 + (model.suggestionExpanded ? PrompterMetrics.suggestionExpandedHeight : PrompterMetrics.suggestionHeight)
+        }
+        switch session.panelState {
+        case .notchOnly:
+            width = min(maxWidth, max(PrompterMetrics.minimumNotchOnlyWidth, notch + PrompterMetrics.notchOnlyExtra))
+            height += notch > 0 ? 0 : 2
+        default:
+            break
+        }
+        let total = width + 2 * PrompterMetrics.ear
+        let frame = NSRect(x: (screen.frame.midX - total / 2).rounded(), y: screen.frame.maxY - height,
+                           width: total, height: height)
+        if reduceMotion || (resizing && panel.isVisible) {
+            panelSpring.set(frame)
+            panel.alphaValue = 1
+            if !panel.isVisible { panel.orderFrontRegardless() }
+        } else if !panel.isVisible {
+            // Opens out of the notch: starts at its size, then springs open.
+            let seedWidth = max(notch, 120) + 2 * PrompterMetrics.ear
+            let seed = NSRect(x: frame.midX - seedWidth / 2, y: screen.frame.maxY - header, width: seedWidth, height: header)
+            panel.alphaValue = 0
+            panelSpring.animate(to: frame, from: seed)
+            panel.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.12
+                panel.animator().alphaValue = 1
+            }
+        } else if panelSpring.target != frame {
+            panelSpring.animate(to: frame)
+        }
+    }
+
+    private func setHover(_ inside: Bool) {
+        hoverWork?.cancel()
+        if inside {
+            hovering = true
+            refreshControls()
+        } else {
+            let work = DispatchWorkItem { [weak self] in
+                self?.hovering = false
+                self?.refreshControls()
+            }
+            hoverWork = work
+            // Short grace period, so brushing past the edge does not make the
+            // controls flicker.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
+        }
+    }
+
+    private func refreshControls() {
+        let show = hovering || panel.isKeyWindow
+        guard show != model.showControls else { return }
+        model.showControls = show
+        if !session.isEnded { layoutPanel() }
+    }
+
+    // MARK: Keyboard, reader in the foreground
+
+    private func handleKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        switch (Int(event.keyCode), flags) {
+        case (kVK_Space, []): session.togglePlay()
+        case (kVK_LeftArrow, []): session.step(-1)
+        case (kVK_RightArrow, []): session.step(1)
+        case (kVK_LeftArrow, [.option]): session.previousSection()
+        case (kVK_RightArrow, [.option]): session.nextSection()
+        case (kVK_Return, []) where suggestions?.current != nil: transferSuggestion()
+        case (kVK_Escape, []) where suggestions?.current != nil:
+            // Close the suggestion first.
+            dismissSuggestion()
+        case (kVK_Escape, []):
+            // Shrink the panel step by step.
+            session.setPanelState(session.panelState == .reading ? .compact : .notchOnly)
+        default: return false
+        }
+        return true
+    }
+
+    // MARK: Hiding and screens
+
+    func toggleHidden() {
+        if session.panelState == .hidden {
+            if screen == nil || !NSScreen.screens.contains(where: { $0 == screen }) {
+                screen = Self.defaultScreen(startingFrom: nil)
+            }
+            session.reveal()
+        } else {
+            session.hide()
+        }
+    }
+
+    private func screensChanged() {
+        guard !session.isEnded else { return }
+        if let screen, NSScreen.screens.contains(where: { $0 == screen }) {
+            sessionChanged()
+        } else {
+            // The screen is gone: hide and suspend before any transfer.
+            // The reader chooses the screen to resume on.
+            session.hide()
+            screen = nil
+            updateStatusItem()
+        }
+    }
+
+    private func choose(screen new: NSScreen) {
+        screen = new
+        if session.panelState == .hidden { session.reveal() } else { sessionChanged() }
+    }
+
+    // MARK: Status bar menu
+
+    private func installStatusItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.button?.image = Self.statusImage()
+        item.button?.setAccessibilityLabel(L("Prompt, session in progress"))
+        let menu = NSMenu()
+        menu.delegate = self
+        item.menu = menu
+        statusItem = item
+    }
+
+    /// Notch pictogram for the menu bar.
+    static func statusImage() -> NSImage {
+        let image = NSImage(size: NSSize(width: 18, height: 16), flipped: true) { _ in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: NSRect(x: 4, y: 0, width: 10, height: 4), xRadius: 2, yRadius: 2).fill()
+            for (i, width) in [14.0, 10.0, 12.0].enumerated() {
+                NSBezierPath(roundedRect: NSRect(x: (18 - width) / 2, y: 6.5 + Double(i) * 3.5, width: width, height: 1.6),
+                             xRadius: 0.8, yRadius: 0.8).fill()
+            }
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
+    private func updateStatusItem() {
+        statusItem?.button?.appearsDisabled = session.panelState == .hidden
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let title = NSMenuItem(title: documentTitle, action: nil, keyEquivalent: "")
+        title.isEnabled = false
+        menu.addItem(title)
+        let state = NSMenuItem(title: session.section.name + " · " + session.counterText, action: nil, keyEquivalent: "")
+        state.isEnabled = false
+        menu.addItem(state)
+        menu.addItem(.separator())
+        let hidden = session.panelState == .hidden
+        add(menu, session.isPaused ? L("Resume reading") : L("Pause"), #selector(menuTogglePlay))
+            .isEnabled = !hidden && !(session.isPaused && session.isAtSectionEnd)
+        let hide = add(menu, hidden ? L("Show again, paused") : L("Hide"), #selector(menuToggleHidden))
+        if hotKeyAvailable {
+            hide.keyEquivalent = "h"
+            hide.keyEquivalentModifierMask = [.control, .option, .command]
+        }
+        if NSScreen.screens.count > 1 || screen == nil {
+            let screens = NSMenuItem(title: L("Display"), action: nil, keyEquivalent: "")
+            let sub = NSMenu()
+            for candidate in NSScreen.screens {
+                let item = NSMenuItem(title: candidate.localizedName, action: #selector(menuChooseScreen(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = candidate
+                item.state = candidate == screen ? .on : .off
+                sub.addItem(item)
+            }
+            screens.submenu = sub
+            menu.addItem(screens)
+        }
+        menu.addItem(.separator())
+        let sourcesTitle = session.mode == .voice
+            ? (listening ? L("Microphone · voice follow is listening") : L("Microphone · voice follow paused, nothing is listened to"))
+            : L("Audio sources inactive")
+        let sources = NSMenuItem(title: sourcesTitle, action: nil, keyEquivalent: "")
+        sources.isEnabled = false
+        menu.addItem(sources)
+        menu.addItem(.separator())
+        add(menu, L("Library"), #selector(menuLibrary))
+        add(menu, L("Settings…"), #selector(menuSettings))
+        menu.addItem(.separator())
+        add(menu, L("End Session"), #selector(menuEnd))
+    }
+
+    @discardableResult
+    private func add(_ menu: NSMenu, _ title: String, _ action: Selector) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        menu.addItem(item)
+        return item
+    }
+
+    @objc private func menuTogglePlay() { session.togglePlay() }
+    @objc private func menuToggleHidden() { toggleHidden() }
+    @objc private func menuLibrary() { onShowLibrary?() }
+    @objc private func menuSettings() { onShowSettings?() }
+    @objc private func menuEnd() { end() }
+    @objc private func menuChooseScreen(_ sender: NSMenuItem) {
+        if let screen = sender.representedObject as? NSScreen { choose(screen: screen) }
+    }
+
+    // MARK: End
+
+    /// Ending closes the panels and releases all session state.
+    func end() {
+        guard !session.isEnded else { return }
+        session.end()
+        autoReader.stop()
+        // No microphone left active after the end.
+        voiceSource?.stop()
+        voiceSource?.onSegment = nil
+        voiceSource?.onFailure = nil
+        voiceSource?.onLevel = nil
+        model.voiceLevel.listening = false
+        listening = false
+        // Ending releases both sources and erases the conversation.
+        remoteSource?.stop()
+        suggestions?.disable()
+        suggestions = nil
+        remoteSource = nil
+        noticeWork?.cancel()
+        hoverWork?.cancel()
+        panelSpring.stop()
+        panel.orderOut(nil)
+        panel.contentView = nil
+        if let statusItem { NSStatusBar.system.removeStatusItem(statusItem) }
+        statusItem = nil
+        hotKey = nil
+        for observer in observers {
+            NotificationCenter.default.removeObserver(observer)
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
+        observers = []
+        onEnd?()
+    }
+
+    // MARK: Diagnostics for trials on the Mac
+
+    var currentScreen: NSScreen? { screen }
+    var visibleLines: Int { model.lines }
+    /// Frame the panel is heading to; equal to its frame once settled.
+    var panelFrame: NSRect { panelSpring.target }
+    var panelIsAnimating: Bool { panelSpring.isAnimating }
+    var controlsShown: Bool { model.showControls }
+    func debugHover(_ inside: Bool) { setHover(inside) }
+    func debugDragLines(_ translation: CGFloat) { dragLines(translation) }
+    func debugDragWidth(_ delta: CGFloat) { dragWidth(delta) }
+    func debugEndResize(_ release: CGSize) { endResize(release) }
+    var panelLiveFrame: NSRect { panel.frame }
+    var panelContentView: NSView? { panel.contentView }
+    func debugShowControls(_ show: Bool) {
+        hovering = show
+        refreshControls()
+    }
+    var panelIsVisible: Bool { panel.isVisible }
+    var panelIsKey: Bool { panel.isKeyWindow }
+    var screenName: String { screen?.localizedName ?? "aucun" }
+}

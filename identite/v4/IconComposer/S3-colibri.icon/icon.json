@@ -1,0 +1,27 @@
+{
+  "fill": {
+    "solid": "extended-srgb:0.98824,0.90980,0.80784,1.00000"
+  },
+  "groups": [
+    {
+      "name": "Encre",
+      "layers": [
+        {
+          "name": "colibri",
+          "image-name": "colibri.png",
+          "glass": false,
+          "position": {
+            "scale": 0.885,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

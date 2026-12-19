@@ -1,0 +1,30 @@
+#session{max-height:95svh;overflow-y:auto}
+#session .sheetBody{padding-bottom:20px}
+#session #remote{appearance:none;width:36px;height:21px;border-radius:20px;background:var(--line);box-shadow:inset 0 0 0 1px var(--line);padding:2px;cursor:pointer}
+#remote:before{display:block;content:"";height:17px;width:17px;background:white;box-shadow:0 1px 3px #0003;border-radius:50%;transition:transform .2s}
+#session #remote:checked{background:var(--action)}
+#remote:checked:before{transform:translateX(15px)}
+#session #remote:disabled{opacity:.45;cursor:default}
+#grant{text-align:center}
+.grantArt{height:clamp(86px,16vh,136px);display:grid;place-items:end center;position:relative;isolation:isolate}
+.grantArt:before{content:"";position:absolute;inset:0;z-index:-1;background:var(--landscape) center 50%/cover;mask-image:linear-gradient(black 25%,transparent)}
+#grantSymbol{border:1px solid var(--edge);background:var(--paper);display:grid;place-items:center;height:62px;width:62px;border-radius:19px;box-shadow:0 5px 22px #39231324;color:var(--accent)}
+#grantSymbol .ico{width:31px;height:31px;stroke-width:1.6}
+.grantBody{padding:18px 36px 20px}
+#grantLabel{color:var(--accent);font-size:12px;font-weight:600}
+#grant #grantTitle{font:500 30px/1.12 Georgia,serif;letter-spacing:-.85px;margin:9px 0 12px;outline:none;text-wrap:balance}
+#grantDesc{font-size:15px;text-wrap:pretty;margin:0 auto 18px;max-width:382px}
+#grantInfo{font-size:13px;line-height:1.48;color:var(--secondary);text-wrap:balance;margin:15px auto 21px}
+#grant button{display:block;min-height:40px;width:min(100%,314px);margin:6px auto;font-size:14px;border-radius:11px}
+#grantNo{background:transparent}
+#grantNo:hover{background:var(--control)}
+#audioCheck,#accessStatus{background:var(--control);border-radius:12px;padding:3px 14px;text-align:left}
+#audioCheck label{min-height:42px;cursor:pointer}
+#audioCheck label+label{border-top:1px solid var(--line)}
+#accessStatus{margin-top:12px;font-size:13px;line-height:1.45;padding:11px 14px}
+#mockAccess{border-top:1px solid var(--line);padding:12px 22px;text-align:center;color:var(--secondary);font-size:12px}
+#mockAccess summary{cursor:pointer}
+#mockAccess label{display:flex;align-items:center;justify-content:space-between;margin:10px 0}
+#mockAccess select{max-width:69%}
+@media(max-width:480px){.grantBody{padding:15px 18px}}
+@media(prefers-reduced-motion:no-preference){#grant:not([hidden]) .grantBody{animation:appearFirst .26s ease-out}}

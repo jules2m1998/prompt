@@ -1,0 +1,50 @@
+#prepare{background:#f3f3f6;color:#202027;font-weight:550}
+#prep{width:min(880px,96vw);max-width:none;max-height:94svh;border:1px solid #ffffff80;border-radius:21px;padding:0;background:#fafafc;color:#202126;box-shadow:0 25px 86px #08081959;font-size:14px}
+#prep::backdrop{background:#12121c70;backdrop-filter:blur(12px)}
+#prep button{background:#eaeaf0;color:#25252c;font-size:13px;padding:9px 14px}
+#prep button:hover{background:#dddde5}
+#prep button:focus-visible,#prep input:focus-visible{outline:3px solid #729efc}
+#prep .bar{display:flex;gap:10px;align-items:center;padding:15px 20px}
+#prep .bar strong{font-size:16px;letter-spacing:-.3px}
+#prep .top{border-bottom:1px solid #dddde3}
+#prep .actions{border-top:1px solid #e1e1e7;flex-wrap:wrap}
+#prep #apply{background:#202127;color:white;font-weight:550}
+#prep #apply:hover{background:#40414a}
+#prep #cancel{background:transparent}
+#prep .workspace{display:grid;grid-template-columns:235px 1fr;min-height:440px}
+#prep aside{padding:26px 12px;background:#eeeff4;min-width:0}
+#prep h2{font-size:24px;letter-spacing:-.75px;margin:0 0 20px;overflow-wrap:anywhere}
+#prep h3{font-size:16px;letter-spacing:-.3px;margin:0 8px 5px;overflow-wrap:anywhere}
+#prep #stats{margin:0 8px 20px;font-size:12px;color:#636471}
+#prep #items{max-height:44svh;overflow:auto;display:grid;gap:4px}
+#prep #items button{background:transparent;text-align:left;font-size:14px;padding:12px 10px;display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}
+#prep #items button:hover{background:#e4e5ec}
+#prep #items button[aria-current=true]{background:white;box-shadow:0 1px 3px #17162813;font-weight:550}
+#items button:before{content:attr(data-order);font-size:12px;font-weight:400;color:#777887;font-variant-numeric:tabular-nums}
+#prep .editor{padding:26px 30px;min-width:0}
+#prep #questions{font-size:15px;line-height:1.5;font-weight:550;white-space:pre-line;overflow-wrap:anywhere;margin:0 0 7px}
+#prep #bodyText{line-height:1.5;white-space:pre-wrap;color:#53545f;max-height:21vh;overflow:auto;overflow-wrap:anywhere;margin:0 0 26px}
+#prep .line{display:flex;align-items:center;gap:8px;font-weight:550}
+#prep #useExcerpt{background:none;color:#505975;padding:4px 0;font-size:12px;font-weight:400}
+#prep #useExcerpt:hover{text-decoration:underline}
+#prep #editPreview{background:white;cursor:text;padding:11px 12px;border:1px solid #cdcdd6;margin:6px 0 8px;border-radius:9px}
+#prep #previewNote{color:#686977;font-size:12px;margin:0 0 20px}
+#prep .sample{display:flex;justify-content:center;background:linear-gradient(115deg,#d6d1e0,#e9e2da);border-radius:14px;padding:19px 10px}
+#prep .pill{display:flex;align-items:center;gap:12px;min-height:42px;max-width:100%;width:522px;background:#202023;color:white;border-radius:21px;padding:10px 17px;box-shadow:0 4px 12px #2222;line-height:19px}
+#prep .pill small{color:#c5c5ca;font-size:12px}
+#prep .pill span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-weight:500}
+#prep .pill:after{content:'';width:6px;height:6px;border:solid #aaa;border-width:0 1px 1px 0;transform:rotate(45deg);margin-left:auto;flex:none}
+#prep #feedback:not(:empty){padding:12px 20px;color:#8d3119;background:#ffece2}
+#prep #feedback:empty{display:none}
+#prep .actions small{color:#65666e}
+@media(max-width:720px){
+ #prep .workspace{display:block;min-height:0}
+ #prep aside,#prep .editor{padding:15px}
+ #prep #items{display:flex;overflow:auto}
+ #prep #items button{flex:none}
+ #prep #stats{margin-bottom:6px}
+ #prep .actions small{display:none}
+ #prep .bar{padding:10px;gap:5px}
+ #prep .bar strong{font-size:14px}
+ #prep button{padding:9px}
+}

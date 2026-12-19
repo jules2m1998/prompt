@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prompt · Atelier 03</title>
+<style>
+*{box-sizing:border-box}
+body{--bg:#f4f4f6;--card:white;--ink:#1d1d20;--hint:#63636c;--line:#18182a18;--blue:#295fc0;margin:0 auto;max-width:1250px;padding:26px 36px 40px;background:var(--bg);color:var(--ink);font:14px/1.4 -apple-system,BlinkMacSystemFont,sans-serif}
+body.dark{--bg:#15151a;--card:#212128;--ink:#fafafc;--hint:#b0b0bd;--line:#ffffff1b;--blue:#99bcff;color-scheme:dark}
+header,.bar,.line,.controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.bar,.line{justify-content:space-between}
+header{padding-bottom:20px}
+h1,h2,p{margin:0}
+h1{font-size:30px;letter-spacing:-1px}
+h1 span{font-weight:400;color:var(--hint);font-size:17px;letter-spacing:-.3px}
+h2{font-size:19px;letter-spacing:-.4px}
+.bar{border-block:1px solid var(--line);padding:12px 0}
+button,select{border:none;cursor:pointer;font:inherit;background:none;color:inherit;border-radius:10px;padding:8px 12px}
+button:hover{background:var(--line)}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+select,.outline{background:var(--card);border:1px solid var(--line)}
+main{display:grid;grid-template-columns:1.5fr 1fr;gap:26px;align-items:start}
+section{min-width:0;padding-top:23px}
+aside{min-width:0;background:var(--card);border:1px solid var(--line);padding:21px;border-radius:22px;position:sticky;top:16px;margin-top:23px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0 26px}
+.tile{display:grid;position:relative;background:var(--card);border-radius:17px;border:1px solid var(--line);overflow:hidden}
+.tile.chosen{box-shadow:inset 0 0 0 2px var(--blue)}
+.choice{padding:23px 5px 13px;width:100%;font-size:13px;letter-spacing:-.1px;font-weight:550}
+.choice img{display:block;width:70%;max-width:134px;margin:4px auto 11px;filter:drop-shadow(0 5px 4px #14142418)}
+.code{position:absolute;top:11px;left:13px;font-size:12px;color:var(--hint)}
+.tile .fav{position:absolute;right:5px;top:1px;font-size:22px;padding:0 4px;line-height:32px;background:none;color:var(--hint)}
+.tile .fav[aria-pressed=true]{color:#e29515}
+small,.muted,aside p{font-size:13px;color:var(--hint)}
+aside p{line-height:1.5;margin:8px 0 16px}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:16px;text-align:center;margin:24px 0}
+.compare img{display:block;margin:0 auto 11px;width:100%;filter:drop-shadow(0 6px 6px #18142820)}
+.compare b{display:block;margin-bottom:4px;font-size:16px}
+.compare button{padding:0}
+#ref{max-width:55%;font-size:13px}
+#voting{border-top:1px solid var(--line);padding-top:15px;margin-top:18px;overflow-wrap:anywhere}
+#dock{display:flex;background:linear-gradient(102deg,#7988a63a,#c297872e);gap:15px;align-items:center;justify-content:center;border-radius:15px;margin:22px 0 6px;padding:15px 5px}
+#dock img{display:block;max-width:100%}
+#dock span{min-width:0}
+#dock small{font-size:11px}
+#dockTitle{font-size:12px;text-align:center}
+dialog{padding:0;border:none;max-width:90vw;background:none}
+dialog::backdrop{background:#181825c2;backdrop-filter:blur(10px)}
+dialog button{cursor:zoom-out}
+dialog img{width:min(512px,80vw);display:block}
+a{color:var(--blue);text-decoration:none}
+@media(max-width:920px){body{padding:14px}main{grid-template-columns:1fr;gap:0}aside{position:static;margin:0 auto;width:100%;max-width:560px}.controls{gap:2px}.controls button{padding:7px;font-size:13px}.grid{gap:6px}.choice{font-size:12px}}
+@media(max-width:500px){.code{left:7px;top:7px}.choice{font-size:11px;min-height:100%}.tile .fav{font-size:18px;right:3px;line-height:26px}.choice img{width:82%}h1{font-size:26px}h1 span{display:none}aside{padding:14px}.tile{border-radius:12px}#dock{gap:9px}}
+</style>
+<header><h1>Prompt <span>　/　Étude 03</span></h1><button id="theme" class="outline">Fond sombre</button></header>
+<div class="bar"><div class="controls" id="modes"></div><button id="shortlist" class="outline">Mes favoris</button></div>
+<main>
+<section>
+<div id="family"><h2>Autour de D2</h2><div class="grid" id="faces"></div></div>
+<div id="independent"><h2>Autres directions</h2><div class="grid" id="other"></div></div>
+<p id="empty" class="muted" hidden>Ajoute une étoile aux icônes que tu souhaites garder, puis reviens ici.</p>
+</section>
+<aside id="review">
+<div class="line"><label for="ref">Comparer avec</label><select id="ref" aria-label="Icône de référence"></select></div>
+<div class="compare">
+<div><button id="before" title="Agrandir la référence"><img id="old" alt=""></button><b>Prompt</b><small id="original"></small></div>
+<div><button id="after" title="Agrandir la sélection"><img id="hero" alt=""></button><b>Prompt</b><small id="current"></small></div>
+</div>
+<h2 id="title"></h2><p id="note"></p>
+<div id="dock"></div>
+<p id="dockTitle">Standard macOS · 64 et 32 px</p>
+<button id="pin" class="outline">Prendre cette icône comme référence</button>
+<div id="voting"><strong>Ma sélection</strong><p id="selection" aria-live="polite"></p><a href="#family">Revenir aux icônes ↑</a></div>
+</aside>
+</main>
+<dialog id="zoom"><button title="Fermer"><img id="full" alt="Icône agrandie"></button></dialog>
+<script src="formes.js"></script>
+<script>
+const $=id=>document.getElementById(id)
+const original={id:'D2',idea:'Deux voix'}
+const all=[original,...concepts]
+const modes={Default:'Standard',Dark:'Sombre',ClearLight:'Verre clair',ClearDark:'Verre sombre',TintedLight:'Teinté clair',TintedDark:'Teinté sombre',iOS:'iOS'}
+let variant='Default',selected=concepts[3],filtered=false
+const stars=new Set()
+const img=(c,type=variant)=>(c===original?'origine/':'rendus/')+c.id+'-'+type+'.png'
+function button(label,fn){
+ const b=document.createElement('button')
+ b.textContent=label;b.onclick=fn;return b
+}
+function detail(){
+ const ref=all[$('ref').selectedIndex]
+ for(const [c,id,label] of [[ref,'old','original'],[selected,'hero','current']]){
+  $(id).src=img(c);$(id).alt=c.idea
+  $(label).textContent=c.id+' · '+c.idea
+ }
+ $('title').textContent=selected.id+'　'+selected.idea
+ $('note').textContent=selected.note
+ $('dock').replaceChildren(...[ref,selected].map(c=>{
+  const label=document.createElement('small');label.textContent=c.id;return label
+ }).flatMap((label,i)=>{
+  const c=i?selected:ref
+  return [label,...[64,32].map(n=>{
+   const el=document.createElement('span'),pic=new Image()
+   pic.alt=c.id;pic.src=img(c,n);el.append(pic);return el
+  })]
+ }))
+}
+function render(){
+ for(const b of $('modes').children)b.setAttribute('aria-pressed',String(b.dataset.mode===variant))
+ for(const c of concepts){
+  const tile=$(c.id)
+  tile.style.display=filtered&&!stars.has(c.id)?'none':'grid'
+  tile.classList.toggle('chosen',selected===c)
+  tile.querySelector('img').src=img(c)
+ }
+ for(const [id,key] of [['family','D'],['independent','X']])$(id).hidden=filtered&&![...stars].some(x=>x[0]===key)
+ $('shortlist').textContent=filtered?'Tout afficher':'Mes favoris'+(stars.size?' ('+stars.size+')':'')
+ $('empty').hidden=!filtered||stars.size>0
+ $('selection').textContent=stars.size?[...stars].join('   +   '):'Marque les pistes à garder avec une étoile. Les choix restent dans cet onglet.'
+ detail()
+}
+for(const c of all)$('ref').add(new Option(c.id+' · '+c.idea,c.id))
+$('ref').onchange=detail
+$('pin').onclick=()=>{$('ref').value=selected.id;detail()}
+$('shortlist').onclick=()=>{
+ filtered=!filtered
+ if(filtered&&stars.size&&!stars.has(selected.id))selected=concepts.find(c=>stars.has(c.id))
+ render()
+}
+for(const [key,label] of Object.entries(modes)){
+ const b=button(label,()=>{variant=key;render()})
+ b.dataset.mode=key;$('modes').append(b)
+}
+for(const c of concepts){
+ const tile=document.createElement('div'),pic=new Image()
+ tile.className='tile';tile.id=c.id
+ const select=button(c.idea,()=>{
+  selected=c;render()
+  if(innerWidth<=920)$('review').scrollIntoView({block:'start'})
+ });select.className='choice';pic.alt=''
+ const letter=document.createElement('span')
+ letter.className='code';letter.textContent=c.id
+ select.prepend(letter,pic)
+ const fav=button('☆',()=>{
+  if(stars.has(c.id))stars.delete(c.id);else stars.add(c.id)
+  fav.setAttribute('aria-pressed',String(stars.has(c.id)))
+  fav.textContent=stars.has(c.id)?'★':'☆'
+  if(filtered&&stars.size&&!stars.has(selected.id))selected=concepts.find(x=>stars.has(x.id))
+  render()
+ })
+ fav.className='fav';fav.setAttribute('aria-label','Favori '+c.id);fav.setAttribute('aria-pressed','false')
+ tile.append(select,fav);$(c.id[0]==='D'?'faces':'other').append(tile)
+}
+for(const [btn,pic] of [['before','old'],['after','hero']])$(btn).onclick=()=>{$('full').src=$(pic).src;$('zoom').showModal()}
+$('zoom').onclick=()=>$('zoom').close()
+$('theme').onclick=()=>{$('theme').textContent=document.body.classList.toggle('dark')?'Fond clair':'Fond sombre'}
+document.addEventListener('keydown',e=>{
+ if(e.target.closest('select')||$('zoom').open)return
+ const offset={ArrowLeft:-1,ArrowRight:1,ArrowDown:3,ArrowUp:-3}[e.key]
+ const visible=concepts.filter(c=>!filtered||stars.has(c.id))
+ if(offset&&visible.length){e.preventDefault();selected=visible[(visible.indexOf(selected)+offset+visible.length*3)%visible.length];render();$(selected.id).scrollIntoView({block:'nearest'})}
+})
+render()
+</script></html>

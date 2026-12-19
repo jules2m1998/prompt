@@ -1,0 +1,100 @@
+{
+  "fill": {
+    "automatic-gradient": "extended-srgb:0.09412,0.09020,0.16078,1.00000"
+  },
+  "groups": [
+    {
+      "name": "source",
+      "layers": [
+        {
+          "name": "source",
+          "image-name": "05-source.svg",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.28
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.65
+      }
+    },
+    {
+      "name": "personne",
+      "layers": [
+        {
+          "name": "personne",
+          "image-name": "04-personne.svg",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.28
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.65
+      }
+    },
+    {
+      "name": "scene",
+      "layers": [
+        {
+          "name": "scene",
+          "image-name": "03-scene.svg",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.28
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.65
+      }
+    },
+    {
+      "name": "centre",
+      "layers": [
+        {
+          "name": "centre",
+          "image-name": "02-centre.svg",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.28
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.65
+      }
+    },
+    {
+      "name": "lumiere",
+      "layers": [
+        {
+          "name": "lumiere",
+          "image-name": "01-lumiere.svg",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.28
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.65
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

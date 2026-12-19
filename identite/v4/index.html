@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prompt · Étude 04</title>
+<style>
+*{box-sizing:border-box}body{--paper:#f5f3f0;--ink:#242225;--hint:#706762;--line:#31262020;--card:#fffefa;font:15px/1.45 -apple-system,BlinkMacSystemFont,sans-serif;margin:0 auto;padding:28px;max-width:1220px;color:var(--ink);background:var(--paper)}
+body.dark{--paper:#151517;--card:#242325;--ink:#faf7f5;--hint:#c5bcba;--line:#ffffff22;color-scheme:dark}
+header,nav,.line,.dock{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header{border-bottom:1px solid var(--line);padding-bottom:18px}
+h1,h2,p{margin:0}h1{letter-spacing:-1px}h1:after{content:'●';font-size:14px;color:#da311e;margin-left:4px}
+h2{font-size:20px;letter-spacing:-.55px}small,p{font-size:13px;color:var(--hint)}
+button,select{font:inherit;color:inherit;border:none;border-radius:10px;background:transparent;cursor:pointer;padding:8px 11px;font-size:13px}
+button:hover{background:var(--line)}button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+select,#theme{background:var(--card);border:1px solid var(--line)}
+nav{gap:2px}
+#cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin:22px 0}
+#cards button{border-radius:17px;background:var(--card);padding:18px 8px;border:1px solid var(--line);color:var(--ink)}
+#cards button[aria-pressed=true]{outline:2px solid #d74330;outline-offset:-2px}
+#cards button:hover img{transform:scale(1.035)}
+#cards b{font-weight:600}
+#cards small{display:block;font-weight:550;font-size:12px;margin-bottom:12px}
+img{display:block;max-width:100%;margin:auto}
+#cards img{width:77%;margin-bottom:14px;filter:drop-shadow(0 5px 5px #19101417)}
+main{display:grid;grid-template-columns:1.1fr 1fr;gap:14px}
+section{background:var(--card);border-radius:20px;padding:22px;min-width:0}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin:12px 0 4px}
+.compare img{width:100%;max-width:210px;margin-bottom:12px}
+.compare button{padding:8px;cursor:zoom-in}
+.line{gap:6px}
+.dock{justify-content:center;background:var(--line);border-radius:12px;gap:18px;margin-top:16px;padding:12px}
+.dock img{margin:0;min-width:0}
+#note{margin:8px 0 16px;line-height:1.55}
+#logo{width:100%;padding:0;overflow:hidden;border-radius:10px;cursor:zoom-in}
+#logo img{width:100%}
+footer{margin:14px 6px;color:var(--hint);font-size:13px}
+dialog{background:none;border:none;padding:0}
+dialog::backdrop{background:#141014d9}
+dialog img{max-height:90vh;max-width:92vw;border-radius:10px;cursor:zoom-out}
+@media(max-width:860px){main{grid-template-columns:1fr}body{padding:16px}#cards{gap:6px}#cards button{padding:12px 4px}#cards b{font-size:12px}}
+@media(max-width:600px){#cards{grid-template-columns:repeat(3,1fr)}nav button{font-size:12px;padding:6px}section{padding:14px}}
+</style>
+<header><div><small>ICÔNE　/　04</small><h1>Prompt</h1></div><nav></nav><button id="theme">Fond sombre</button></header>
+<div id="cards"></div>
+<main>
+<section><div class="line"><h2>Face à face</h2><select id="ref" aria-label="Référence"></select></div>
+<div class="compare"><button id="left"></button><button id="right"></button></div>
+<div class="dock" id="dock"></div>
+</section>
+<section><h2 id="heading"></h2><p id="note"></p><button id="logo"><img src="art/prompt.png" alt="Prompt au pinceau"></button><p>Essai de lettrage · Cliquer pour voir le détail du pinceau.</p></section>
+</main>
+<footer>Les icônes du haut et la comparaison suivent l’apparence choisie. Le test à 64 et 32 px conserve le rendu standard macOS.</footer>
+<dialog><img alt="Agrandissement"></dialog>
+<script>
+const choices=[
+ ['X1','Le colibri','Ton favori est conservé à l’identique. Il fournit un repère pour comparer les nouvelles pistes en taille réelle.'],
+ ['D2','Deux voix','Les deux profils d’origine. La voix qui accompagne et celle qui parle regardent dans la même direction.'],
+ ['M1','Profil sculpté','Les arcades sont plus saillantes, le nez plus droit et le menton plus carré. Les trois couleurs et le point de D2 restent en place.'],
+ ['S1','Deux encres','La réserve de papier entre les profils dessine la voix au premier plan. Le petit disque vermillon marque le mot à retrouver.'],
+ ['S2','La carpe koï','La carpe remonte vers le soleil. Le pinceau s’affine dans la queue et les nageoires. Le cercle rouge rappelle le point final du lettrage.'],
+ ['S3','Colibri à l’encre','Le bec pointe vers le même disque vermillon que le point de Prompt. Le corps et les ailes gardent la diagonale de X1.']
+]
+const $=id=>document.getElementById(id)
+const modes={Default:'Standard',Dark:'Sombre',ClearLight:'Verre clair',ClearDark:'Verre sombre',TintedLight:'Teinté clair',TintedDark:'Teinté sombre',iOS:'iOS'}
+let selected=5,variant='Default'
+function image(i,size=variant){
+ const img=new Image()
+ img.src='rendus/'+choices[i][0]+'-'+size+'.png'
+ img.alt=choices[i][1]
+ return img
+}
+function zoom(src){
+ document.querySelector('dialog img').src=src
+ document.querySelector('dialog').showModal()
+}
+function render(){
+ const reference=$('ref').selectedIndex
+ for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.dataset.key===variant))
+ choices.forEach(([id,title],i)=>{
+  const b=$('cards').children[i]
+  const label=document.createElement('small'),name=document.createElement('b')
+  label.textContent=id+(i===0?' · Favori':i===1?' · Original':'')
+  name.textContent=title
+  b.replaceChildren(label,image(i),name)
+  b.setAttribute('aria-pressed',String(i===selected))
+ })
+ for(const [id,i] of [['left',reference],['right',selected]]){
+  const pic=image(i)
+  $(id).replaceChildren(pic,choices[i][0]+' · Prompt')
+  $(id).onclick=()=>zoom(pic.src)
+ }
+ $('heading').textContent=choices[selected][1]
+ $('note').textContent=choices[selected][2]
+ $('dock').replaceChildren(...[reference,selected].flatMap(i=>[choices[i][0],image(i,64),image(i,32)]))
+}
+choices.forEach(([key,title],i)=>{
+ $('ref').add(new Option(key+' · '+title,i))
+ const b=document.createElement('button')
+ b.onclick=()=>{selected=i;render()}
+ $('cards').append(b)
+})
+$('ref').selectedIndex=0
+$('ref').onchange=render
+for(const [key,label] of Object.entries(modes)){
+ const b=document.createElement('button')
+ b.dataset.key=key;b.textContent=label;b.onclick=()=>{variant=key;render()}
+ document.querySelector('nav').append(b)
+}
+$('theme').onclick=()=>{$('theme').textContent=document.body.classList.toggle('dark')?'Fond clair':'Fond sombre'}
+$('logo').onclick=()=>zoom('art/prompt.png')
+document.querySelector('dialog').onclick=e=>e.currentTarget.close()
+render()
+</script></html>

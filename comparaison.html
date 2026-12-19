@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prompt · Revue de conception</title>
+<link rel="icon" href="prototype/prompt.png">
+<style>
+*{box-sizing:border-box}
+body{margin:auto;color:#241f1b;background:#f6f3ed;font:15px/1.48 -apple-system,BlinkMacSystemFont,sans-serif;max-width:1760px;padding:clamp(16px,3vw,54px);--card:#fff;--muted:#69635d;--line:#2021271a;--link:#ae3017;--shade:#14152a12}
+header,nav,figcaption,aside{display:flex;align-items:center;gap:10px}
+header{font-size:18px;font-weight:650;letter-spacing:-.4px}
+header img{width:36px}header small{color:var(--muted);font-size:13px;font-weight:400;letter-spacing:0}
+a{text-decoration:none;color:var(--link);font-weight:550;font-size:14px}a:hover{text-decoration:underline}
+header a{margin-left:auto}
+header{flex-wrap:wrap}
+#previous{margin-left:auto;border:1px solid var(--line);background:var(--card);color:var(--link);font-weight:550}
+#previous:hover{border-color:var(--link)}
+#previous+a{margin-left:6px}
+body.archive figure a{display:none}
+body.archive #previous{background:var(--link);color:var(--card)}
+@media(max-width:590px){#previous{order:3;margin:4px 0 0}#previous+a{margin-left:auto}}
+nav{gap:5px;padding:6px;background:var(--card);border-radius:14px;max-width:100%;flex-wrap:wrap;width:max-content;box-shadow:0 1px 4px var(--shade);margin:28px 0}
+button{font:inherit;color:inherit;padding:7px 13px;background:none;border:0;border-radius:9px;cursor:pointer;font-size:14px}
+button:hover{background:var(--line)}button[aria-pressed=true]{color:white;background:#bd371c}
+h1{font-size:clamp(24px,3vw,38px);margin:0;letter-spacing:-.04em;line-height:1.14}
+p{color:var(--muted);max-width:790px;margin:10px 0 18px}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2vw}
+figure{margin:0}
+figcaption{justify-content:space-between;padding:8px 1px 10px;font-weight:600}
+figure button{display:block;padding:0;cursor:zoom-in}
+figure img{display:block;width:100%;height:auto;border-radius:13px;box-shadow:0 8px 24px var(--shade);border:1px solid var(--line)}
+aside{margin-top:24px;color:var(--muted);font-size:13px;justify-content:space-between;flex-wrap:wrap}
+dialog{background:none;padding:0;border:none;max-width:98vw;max-height:98svh}
+dialog::backdrop{background:#090a12df}dialog button{padding:0;cursor:zoom-out}dialog img{max-width:96vw;max-height:92svh;display:block;border-radius:10px}
+@media(max-width:850px){main{grid-template-columns:1fr;gap:18px}header small{display:none}nav{margin:18px 0}nav button{font-size:13px;padding:6px 8px}}
+@media(prefers-color-scheme:dark){body{background:#181715;color:#fbf7ef;--muted:#bfb8ae;--card:#2c2926;--line:#ffffff20;--link:#ff977c;--shade:#05060724}}
+</style>
+<header><img src="prototype/prompt.png" alt="">Prompt <small>macOS · 0.13</small><a href="prototype/index.html#reglages-auto">Réglages en direct ↗</a><a href="styles.html">Comparer les repères ↗</a><button id="previous" aria-pressed="false">Voir la version 0.12</button><a href="prototype/index.html">Essayer la maquette ↗</a></header>
+<nav aria-label="Écran à comparer"></nav>
+<h1></h1><p></p>
+<main>
+<figure><figcaption>Clair<a>Tester en clair ↗</a></figcaption><button aria-label="Agrandir la vue claire"><img alt=""></button></figure>
+<figure><figcaption>Sombre<a>Tester en sombre ↗</a></figcaption><button aria-label="Agrandir la vue sombre"><img alt=""></button></figure>
+</main>
+<aside><span>Clique sur une vue pour l’agrandir. Utilise les flèches ← et → pour changer d’écran.</span><span>Maquette web · Les entrées audio sont simulées.</span></aside>
+<dialog><button aria-label="Fermer la vue agrandie"><img alt=""></button></dialog>
+<script>
+const pages=[
+ ['contexte','Conversation','Une même relance, deux réponses','Compare les étapes 2 et 5 dans la maquette. Le sujet change à l’étape 4, sans déplacer le texte de lecture.'],
+ ['suggestions','Suggestions','Retrouver une réponse dans ses notes','Reformule une question puis survole la capsule. Essaie « Résultat » pour vérifier ce qui se passe si les notes ne répondent pas.'],
+ ['suivi','Suivi vocal','Avancer au rythme de la voix','Teste les omissions et les interruptions sur une transcription simulée. Le prompteur reste immobile quand l’interlocuteur parle.'],
+ ['reperes','Repères','Préparer sa prise de parole','Place le curseur pour une respiration ou une indication. Sélectionne les mots à appuyer puis clique sur Accentuer. Utilise Répéter pour lire la section.'],
+ ['repetition','Répétition','Lire avec ses repères','Appuie sur ▶ pour lancer le défilement. Le symbole de pause ajoute une seconde. Appuie les mots ambre et garde les consignes en italique pour toi.'],
+ ['preparation','Éditeur visuel','Écrire une section à la fois','Modifie la réponse, ajoute des questions et vérifie la suggestion. Sélectionne quelques mots pour les mettre en gras, en italique ou les souligner.'],
+ ['modeles','Modèles','Partir d’un exemple','Choisis un modèle puis écris ton discours dans une copie du modèle.'],
+ ['cartes','Cartes','Reconnaître un texte à ses premiers mots','Les cartes montrent le début de la première section. Les boutons à côté du tri permettent de changer de vue.'],
+ ['bibliotheque','Bibliothèque','Retrouver ses notes','Le document à ouvrir reste au premier plan. Clique sur un titre pour travailler le contenu ou sur le bouton de lecture pour passer directement aux réglages de session.'],
+ ['decouvrir','Premiers pas','Essayer avant de configurer','Un exemple permet de découvrir les notes, le suivi et les suggestions sans ouvrir de compte ni autoriser le micro.'],
+ ['session','Session','Choisir ce qui peut intervenir','Les suggestions sont facultatives. Leur activation fait apparaître la vérification du casque. La capture montre la case cochée, mais chaque nouvelle session démarre sans confirmation.'],
+ ['lecture','Lecture','Conserver le même repère sous la caméra','Le bureau et les commandes changent de thème. Le texte du prompteur et les suggestions gardent leur contraste. La diapositive appartient à la présentation et reste identique.'],
+ ['menu','Barre des menus','Revenir au bon endroit','Le menu offre un accès direct à la session en cours, à la bibliothèque et aux réglages. Dans la maquette interactive, clique sur le symbole à côté de l’heure.'],
+ ['reglages','Réglages','Ajuster le confort de lecture','Système suit l’apparence de l’appareil. Clair et Sombre permettent de la fixer. La taille des caractères, le rythme et la hauteur sont indépendants de ce choix.']
+]
+const $=s=>document.querySelector(s)
+let index=0
+function render(i){
+ index=(i+pages.length)%pages.length
+ const [slug,title,heading,description]=pages[index]
+ const newScreen=slug==='contexte'
+ if(newScreen&&document.body.classList.contains('archive'))return $('#previous').click()
+ $('#previous').hidden=newScreen
+ $('h1').textContent=heading
+ $('p').textContent=description
+ document.querySelectorAll('nav button').forEach((b,k)=>b.setAttribute('aria-pressed',k===index))
+ document.querySelectorAll('figure').forEach((f,k)=>{
+  const mode=k?'dark':'light',img=f.querySelector('img')
+  img.src='docs/apercus/'+(document.body.classList.contains('archive')?'v12':'v13')+'/'+slug+'-'+mode+'.png'
+  img.alt=title+(k?' en sombre':' en clair')
+  f.querySelector('a').href='prototype/index.html#'+slug+'-'+mode
+  f.querySelector('button').onclick=()=>{
+   $('dialog img').src=img.src;$('dialog img').alt=img.alt;$('dialog').showModal()
+  }
+ })
+}
+pages.forEach(([slug,title],i)=>{
+ const b=document.createElement('button')
+ b.textContent=title;b.onclick=()=>render(i);$('nav').append(b)
+})
+$('#previous').onclick=()=>{
+ const old=document.body.classList.toggle('archive')
+ $('#previous').setAttribute('aria-pressed',String(old))
+ $('#previous').textContent=old?'Revenir à la version 0.13':'Voir la version 0.12'
+ $('header small').textContent=old?'macOS · 0.12':'macOS · 0.13'
+ render(index)
+}
+$('dialog').onclick=()=>$('dialog').close()
+window.onkeydown=e=>{
+ if(!$('dialog').open&&['ArrowLeft','ArrowRight'].includes(e.key))render(index+(e.key==='ArrowLeft'?-1:1))
+}
+render(0)
+</script></html>
