@@ -12,7 +12,7 @@ State on 19 December 2026. Every result is qualified as **tested on Mac**, **tes
 ```sh
 cd macOS/Prompt
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-swift test                         # 48 tests, 5 suites
+swift test                         # 56 tests, 5 suites
 scripts/build-app.sh release       # produces build/Prompt.app
 open build/Prompt.app
 
@@ -33,6 +33,8 @@ PROMPT_CORPUS=$PWD/../../tests/conversation-v1.json \
 | `spring` | Panel spring animations, hover and resize |
 | `indicators` | Opens an animated gallery of listening indicators, simulated voice |
 | `buttons` | Renders a contact sheet of play-button looks |
+| `reload` | Notes changed on disk during a session, reloaded while paused |
+| `screenshots` | Regenerates the images of `docs/images/` |
 
 Environment: `PROMPT_SUPPORT_DIR` (isolated data, required), `PROMPT_SNAPSHOT_DIR` (PNG snapshots of the views, rendered in process), `PROMPT_LANGUAGE` (`english`, `french`), `PROMPT_KEYS` (file of text keys to check against the French table). For the trial: `PROMPT_CORPUS`, `PROMPT_RUNS` (3 by default), `PROMPT_VARIANT` (`direct`, `check`, `steps`, `reason`), `PROMPT_TRACE`, `PROMPT_CONTEXT_ONLY`.
 
@@ -41,7 +43,8 @@ Environment: `PROMPT_SUPPORT_DIR` (isolated data, required), `PROMPT_SNAPSHOT_DI
 - Web mock-up, `node --test tests/{format,suivi,recherche,contexte,conversation-v1}.cjs`: 127 passed, Node 22.18. Tested on simulated data.
 - Playwright interface scenarios: not tested, Playwright is not installed in the repository.
 - `experiments/PromptCaptureLab`: absent. Results of the sharing laboratory: not tested.
-- `swift test`: 48 tests passed in 5 suites. Tested on simulated data.
+- `swift test`: 56 tests passed in 5 suites. Tested on simulated data.
+- `scripts/check-privacy.sh`: 9 checks passed (no network API, remote address, remote model, analytics, private system call, screen capture or audio written to disk; transcripts not Codable).
 
 ## Lot 1 · Reader without audio
 
@@ -73,7 +76,8 @@ Done: lexical alignment (port of `prototype/suivi.js`, then extended), following
 - Tested on Mac: transcription capability reported `needsDownload` on first check.
 - Tested on Mac: transcription language. The reader chooses it in the session set-up among the 45 languages on-device transcription offers, and the choice is kept. Default: the preferred system language with the same region, otherwise the usual region of the language (`fr-MU` → `fr_FR`, `en_ZZ` → `en_US`), otherwise English. A choice that becomes unavailable falls back to the default.
 - Tested on Mac by the owner: real microphone and transcription in French. It works; see the feedback sections below.
-- Not tested: voice following in a language other than French. Alignment accepts any alphabetic script, but its ignored function words and hesitations are French ones, and languages written without spaces are not handled.
+- Alignment knows six languages (English, French, Spanish, German, Italian, Portuguese): hesitations to drop, function words that prove nothing, and numbers compared whether written as digits or spelled out ("five" and "5"). The profile follows the transcription language; other languages use a general profile. Tested on simulated data (`swift test`: English word by word, hesitation, digits against words, function words alone).
+- Not tested: voice following with a real microphone in a language other than French. The word lists for Spanish, German, Italian and Portuguese were written without a native review. Languages written without spaces are not handled. Compound numbers ("twenty-five" against "25") are not matched.
 
 ## Lot 5 · Suggestions
 
@@ -128,10 +132,19 @@ First try with a real microphone: following worked, but the text lagged by sever
 - **Controls.** The whole section pill opens the menu. Play controls are centred in three columns. Play button: six looks in `PlayButtonLook`; the owner chose `glass`.
 - **Listening indicator.** Six looks in `VoiceIndicatorLook`; the owner chose `spectrum`. It follows the microphone level; only a number leaves the audio source.
 
+## Reloading changed notes
+
+The session reads a frozen copy. When the notes change during a session, in the file or in the open editor, "Reload Notes" appears in the panel's menu and in the status-bar menu, while paused only. Reloading starts a new paused session on the new text, in the same mode and on the same screen. The position follows the section identifier; if the text changed before the cursor it stops at the first changed word and says so; if the section is gone it goes to the start of the nearest one. Resizes made with the handles during the session are not carried over.
+
+- Tested on simulated data: `swift test` (four reload cases).
+- Tested on Mac (`--diagnostic reload`): not offered while reading or when nothing changed; offered once paused; change after the cursor → same word, "Notes reloaded"; change before the cursor → first changed word, position notice; section removed → start of the remaining section.
+- Not tested by hand: the menu items themselves, and a reload from the open editor.
+
 ## Lot 6 · Delivery review
 
 - Checked by reading the code: no network call in `Sources/` (no `URLSession`, no remote URL, no `PrivateCloudComputeLanguageModel`). The conversation is never written to disk. On disk: the user's documents, drafts, library, resume point, settings.
-- Distribution: ad hoc signature for local use. No Developer ID identity, no notarisation, no sandbox. Nothing is published.
+- `scripts/check-privacy.sh` makes that check reproducible and fails the packaging script if it does not pass.
+- Distribution: ad hoc signature for local use. No Developer ID identity, no notarisation, no sandbox. Nothing is published. The intended path is written down in `docs/Distribution.md`, with `scripts/package.sh` (Developer ID, hardened runtime, optional notarisation). Not tested: no signing identity exists on this Mac; the script was only checked for syntax and for refusing to run without an identity.
 - Not tested: the protocol in `docs/Validation.md` with two devices; invisibility during screen sharing (no guarantee is claimed).
 
 ## To be validated by the owner

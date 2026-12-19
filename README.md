@@ -18,6 +18,7 @@ You write what you want to say. Prompt shows it in a small black panel that unfo
 | **Chains sections** | Notes are split into sections. When one ends, the next begins, in the order of your document. |
 | **Speaking cues** | Mark a breath, a stage direction ("smile", "look up") or a word to stress. Cues are shown, never counted as spoken words. |
 | **Hides in one keystroke** | ⌃⌥⌘H hides every private surface and pauses. Reveal, and you are back on the same word. |
+| **Reloads edited notes** | Change your notes during a session and reload them while paused; you stay on the same word when it still exists. |
 | **Plain text files** | Notes are `.prompt.md` files, readable in any editor. Prompt autosaves, keeps recovery drafts, and never silently overwrites a change made elsewhere. |
 | **English and French** | The interface language is a setting. The spoken language is a separate choice among those macOS can transcribe on device. |
 
@@ -58,7 +59,7 @@ On first launch, click the example to open the reader. To try voice following: o
 ```sh
 cd macOS/Prompt
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-swift test                                   # 48 tests of the core
+swift test                                   # 56 tests of the core
 swift test --filter AlignmentTests           # one suite
 ```
 
@@ -101,6 +102,7 @@ macOS/Prompt
 │   ├── Format.swift            Parser and writer of the notes format
 │   ├── ReadingSession.swift    The cursor: section, word, mode, pause
 │   ├── Alignment.swift         Matching heard words to written words
+│   ├── AlignmentLanguage.swift Per-language hesitations, function words and numbers
 │   ├── AutoReader.swift        Automatic reading at a pace, with pauses
 │   ├── DocumentStore.swift     Files, drafts, conflicts, library
 │   ├── Settings.swift          Reader settings and their bounds
@@ -124,7 +126,7 @@ Three rules hold the design together:
 
 - **Suggestions during a call** — glancing at an answer from your notes when someone asks a question. The code exists, but the on-device language model did not abstain reliably in trials, so the feature is switched off and postponed until after V1. See the [trial](docs/Model-trial.md) and its [results](macOS/Prompt/STATUS.md#lot-5--suggestions).
 - **Distribution** — no Developer ID signature, notarisation or sandbox.
-- **Languages written without spaces** are not handled by voice following, and the list of ignored filler words is French only for now.
+- **Voice following has been tried with a real microphone in French only.** It has word lists for English, French, Spanish, German, Italian and Portuguese, and a general fallback for other languages. Languages written without spaces are not handled.
 - Several behaviours are verified by scripted trials but not yet by hand (full-screen overlays, Stage Manager, real sleep and wake). The [status file](macOS/Prompt/STATUS.md) lists each one.
 
 ## Repository map
@@ -145,4 +147,5 @@ Three rules hold the design together:
 - [Architecture and delivery](docs/Delivery.md) — components, the six lots and their acceptance criteria.
 - [Notes format](docs/Format.md) — the grammar of `.prompt.md` files.
 - [Validation plan](docs/Validation.md) and [full-screen sharing](docs/Full-screen-sharing.md) — what still has to be measured on real devices.
+- [Building, signing and distribution](docs/Distribution.md) — the local build, and the untested path to a signed release.
 - [Status](macOS/Prompt/STATUS.md) — what is done, what was tested and how, what is not.

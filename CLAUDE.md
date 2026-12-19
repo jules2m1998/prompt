@@ -53,7 +53,9 @@ PROMPT_SUPPORT_DIR=<isolated folder> PROMPT_SNAPSHOT_DIR=<folder> \
   build/Prompt.app/Contents/MacOS/Prompt --diagnostic lot1
 ```
 
-Diagnostics: `lot1` to `lot5`, `model-trial`, `language`, `spring`, `indicators`, `buttons`, `screenshots`. `screencapture` is not permitted; diagnostics render the views to images in process. Diagnostic mode uses isolated settings. `PROMPT_LANGUAGE=english|french` forces the interface language. `screenshots` regenerates the images of `docs/images/`.
+Diagnostics: `lot1` to `lot5`, `model-trial`, `language`, `spring`, `reload`, `indicators`, `buttons`, `screenshots`. `screencapture` is not permitted; diagnostics render the views to images in process. Diagnostic mode uses isolated settings. `PROMPT_LANGUAGE=english|french` forces the interface language. `screenshots` regenerates the images of `docs/images/`.
+
+`scripts/check-privacy.sh` checks the sources for network code, remote models, private system calls and audio written to disk. Run it after touching anything near audio, files or models.
 
 `PromptCore` depends on Foundation only. `Prompt` carries AppKit, SwiftUI, Speech and FoundationModels.
 
