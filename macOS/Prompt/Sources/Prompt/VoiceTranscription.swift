@@ -6,6 +6,8 @@ import PromptCore
 /// On-device transcription source. The simulated version is used for trials.
 protocol TranscriptionSource: AnyObject {
     var onSegment: ((TranscriptSegment) -> Void)? { get set }
+    /// Language being transcribed, as a locale identifier. Nil when unknown.
+    var languageIdentifier: String? { get }
     /// Microphone lost, route changed or transcription unavailable.
     var onFailure: ((String) -> Void)? { get set }
     /// Input level from 0 to 1, so the reader can see their voice is heard.
@@ -17,6 +19,7 @@ protocol TranscriptionSource: AnyObject {
 
 /// Fictitious transcripts injected by hand. No sound captured.
 final class SimulatedTranscription: TranscriptionSource {
+    var languageIdentifier: String?
     var onSegment: ((TranscriptSegment) -> Void)?
     var onFailure: ((String) -> Void)?
     var onLevel: ((Double) -> Void)?
@@ -152,6 +155,7 @@ final class MicrophoneTranscriber: TranscriptionSource {
     var onFailure: ((String) -> Void)?
     var onLevel: ((Double) -> Void)?
     private let locale: Locale
+    var languageIdentifier: String? { locale.identifier }
     private var engine: AVAudioEngine?
     private var analyzer: SpeechAnalyzer?
     private var continuation: AsyncStream<AnalyzerInput>.Continuation?

@@ -265,3 +265,7 @@
 "simulated voice: silent" = "voix simulée : silence";
 "B" = "G";
 "U" = "S";
+"Reload Notes" = "Recharger les notes";
+"Notes reloaded" = "Notes rechargées";
+"Notes reloaded · the text changed, check your position" = "Notes rechargées · le texte a changé, vérifiez votre position";
+"Notes reloaded · this section no longer exists" = "Notes rechargées · cette section n’existe plus";

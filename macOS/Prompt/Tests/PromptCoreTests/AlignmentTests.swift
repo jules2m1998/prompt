@@ -46,7 +46,9 @@ import Testing
     }
 
     @Test func comparisonFragments() {
-        #expect(LexicalAlignment.tokens("Full-stack, depuis 5 ans… euh") == ["full", "stack", "depui", "cinq", "ans"])
+        #expect(LexicalAlignment.tokens("Full-stack, depuis 5 ans… euh") == ["full", "stack", "depui", "5", "ans"])
+        #expect(LexicalAlignment.tokens("depuis cinq ans, bon", language: .french) == ["depui", "5", "ans"])
+        #expect(LexicalAlignment.tokens("Um, for five years", language: .english) == ["for", "5", "year"])
         #expect(LexicalAlignment.tokens("d’applications Équipes") == ["d", "application", "equipe"])
     }
 
@@ -181,5 +183,69 @@ import Testing
         follower.reset()
         follower.receive(TranscriptSegment(text: session.section.words.suffix(4).joined(separator: " "), source: .reader), stamp: session.stamp)
         #expect(session.sectionIndex == 3 && session.isAtSectionEnd && session.isPaused)
+    }
+
+    // MARK: Other languages
+
+    func englishSession() throws -> (ReadingSession, VoiceFollower) {
+        let text = """
+        # Talk
+
+        ## Opening {#opening}
+        I have been a full-stack developer for five years and I specialise in designing web and mobile applications.
+
+        ## Project {#project}
+        I led a team of 3 developers through the redesign of our mobile application.
+        """
+        let session = ReadingSession(document: try NotesFormat.parse(text), mode: .voice)
+        session.play()
+        let follower = VoiceFollower(session: session)
+        follower.thresholds.language = .english
+        return (session, follower)
+    }
+
+    @Test func languageProfileFromLocaleIdentifier() {
+        #expect(AlignmentLanguage.named("en_US") == .english)
+        #expect(AlignmentLanguage.named("fr-CA") == .french)
+        #expect(AlignmentLanguage.named("pt_BR") == .portuguese)
+        #expect(AlignmentLanguage.named("ja_JP") == .general, "No profile: the general one")
+        #expect(AlignmentLanguage.named(nil) == .general)
+    }
+
+    @Test func englishFollowsWordByWordAndDropsHesitations() throws {
+        let (session, follower) = try englishSession()
+        follower.receive(TranscriptSegment(text: "I have", source: .reader, isStable: false), stamp: session.stamp)
+        #expect(session.wordIndex == 2)
+        follower.receive(TranscriptSegment(text: "I have been um a full stack", source: .reader, isStable: false), stamp: session.stamp)
+        #expect(session.wordIndex == 5, "“um” is not a word of the notes and costs nothing")
+    }
+
+    @Test func numbersCompareWhetherWrittenOrSpelledOut() throws {
+        let (session, follower) = try englishSession()
+        // The notes say “five”, the transcript writes “5”.
+        follower.receive(TranscriptSegment(text: "I have been a full stack developer for 5 years", source: .reader,
+                                           isStable: true, start: 0, end: 3), stamp: session.stamp)
+        #expect(session.wordIndex == 9)
+        // The notes say “3”, the reader says “three”.
+        session.goToSection(1)
+        session.play()
+        follower.reset()
+        follower.receive(TranscriptSegment(text: "I led a team of three developers", source: .reader,
+                                           isStable: true, start: 4, end: 6), stamp: session.stamp)
+        #expect(session.wordIndex == 7)
+    }
+
+    @Test func englishFunctionWordsAloneProveNothing() throws {
+        let (session, _) = try englishSession()
+        session.seek(to: 8)
+        session.play()
+        var thresholds = LexicalAlignment.Thresholds()
+        thresholds.language = .english
+        // Every one of these words appears ahead in the notes.
+        let proposal = LexicalAlignment.follow(
+            words: session.section.words, start: 8,
+            segment: TranscriptSegment(text: "and I in the", source: .reader),
+            segmentRevision: 0, currentRevision: 0, thresholds: thresholds)
+        #expect(proposal.abstention == .insufficientEvidence)
     }
 }

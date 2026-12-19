@@ -240,6 +240,44 @@ public final class ReadingSession {
     private func changed() { onChange?() }
 }
 
+/// Where to resume after the notes were changed during a session.
+/// The session itself never changes its frozen copy: the reader asks for a
+/// reload while paused, and a new session starts from this plan.
+public struct ReloadPlan: Equatable, Sendable {
+    public enum Outcome: String, Equatable, Sendable {
+        /// The section is intact up to the cursor: same word.
+        case samePosition
+        /// The text changed before the cursor: resume at the first changed
+        /// word and let the reader confirm.
+        case textChanged
+        /// The section no longer exists: start of the nearest one.
+        case sectionMissing
+    }
+    public var sectionIndex: Int
+    public var wordIndex: Int
+    public var outcome: Outcome
+
+    public static func make(sectionID: String, sectionIndex: Int, wordIndex: Int,
+                            oldWords: [String], in document: NotesDocument) -> ReloadPlan {
+        guard let index = document.sections.firstIndex(where: { $0.id == sectionID }) else {
+            let nearest = min(max(0, sectionIndex), max(0, document.sections.count - 1))
+            return ReloadPlan(sectionIndex: nearest, wordIndex: 0, outcome: .sectionMissing)
+        }
+        let new = document.sections[index].words
+        var same = 0
+        while same < min(oldWords.count, new.count), oldWords[same] == new[same] { same += 1 }
+        if same >= min(wordIndex, oldWords.count), wordIndex <= new.count {
+            return ReloadPlan(sectionIndex: index, wordIndex: wordIndex, outcome: .samePosition)
+        }
+        return ReloadPlan(sectionIndex: index, wordIndex: min(same, new.count), outcome: .textChanged)
+    }
+
+    public static func make(for session: ReadingSession, in document: NotesDocument) -> ReloadPlan {
+        make(sectionID: session.section.id, sectionIndex: session.sectionIndex, wordIndex: session.wordIndex,
+             oldWords: session.section.words, in: document)
+    }
+}
+
 public enum Revision {
     /// 64-bit FNV-1a fingerprint, enough to detect a change of text.
     public static func of(_ text: String) -> String {

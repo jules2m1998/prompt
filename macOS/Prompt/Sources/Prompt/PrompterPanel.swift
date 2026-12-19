@@ -26,6 +26,8 @@ final class PrompterModel: ObservableObject {
     @Published var documentTitle = ""
     /// Short message after an incident, for example a lost microphone.
     @Published var notice: String?
+    /// The notes changed since the session started, and it is paused.
+    @Published var canReload = false
     /// Suggestion capsule. Out of production until the local trial is conclusive.
     @Published var suggestionPreview: String?
     @Published var suggestionExcerpt = ""
@@ -55,6 +57,7 @@ struct PrompterActions {
     var pinSuggestion: () -> Void = {}
     var transferSuggestion: () -> Void = {}
     var dismissSuggestion: () -> Void = {}
+    var reload: () -> Void = {}
 }
 
 enum PrompterMetrics {
@@ -468,6 +471,10 @@ struct PrompterView: View {
                     Button(L("Minimize")) { model.actions.setPanelState(.compact) }
                     Button(L("Notch only")) { model.actions.setPanelState(.notchOnly) }
                     Button(L("Hide")) { model.actions.hide() }
+                    if model.canReload {
+                        Divider()
+                        Button(L("Reload Notes")) { model.actions.reload() }
+                    }
                     Divider()
                     Button(L("End Session")) { model.actions.end() }
                 } label: {

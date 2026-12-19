@@ -71,6 +71,11 @@ final class SessionController: NSObject, NSMenuDelegate {
     var fromEditor = false
     var onShowLibrary: (() -> Void)?
     var onShowSettings: (() -> Void)?
+    /// Latest valid version of the notes, when it differs from the frozen copy.
+    var latestDocument: (() -> NotesDocument?)?
+    /// The reader asked to reload, while paused.
+    var onReload: ((NotesDocument) -> Void)?
+    private var wasPaused = true
     private(set) var hotKeyAvailable = false
 
     init(document: NotesDocument, sourceURL: URL?, sectionIndex: Int, wordIndex: Int = 0, mode: ReadingMode,
@@ -80,6 +85,7 @@ final class SessionController: NSObject, NSMenuDelegate {
         session = ReadingSession(document: document, sectionIndex: sectionIndex, wordIndex: wordIndex, mode: mode)
         self.voiceSource = voiceSource
         voiceFollower = VoiceFollower(session: session)
+        voiceFollower.thresholds.language = AlignmentLanguage.named(voiceSource?.languageIdentifier)
         documentTitle = document.title
         self.sourceURL = sourceURL
         self.settings = settings
@@ -120,7 +126,8 @@ final class SessionController: NSObject, NSMenuDelegate {
             consultSuggestion: { [weak self] in self?.consultSuggestion($0) },
             pinSuggestion: { [weak self] in self?.pinSuggestion() },
             transferSuggestion: { [weak self] in self?.transferSuggestion() },
-            dismissSuggestion: { [weak self] in self?.dismissSuggestion() })
+            dismissSuggestion: { [weak self] in self?.dismissSuggestion() },
+            reload: { [weak self] in self?.reload() })
         model.documentTitle = documentTitle
         model.sectionNames = session.document.sections.map(\.name)
 
@@ -378,6 +385,11 @@ final class SessionController: NSObject, NSMenuDelegate {
         model.fontSize = settings.fontSize
         model.typeface = settings.typeface
         model.reduceMotion = reduceMotion
+        // Reading resumed: the offer to reload goes away. Pausing: look again.
+        if session.isPaused != wasPaused {
+            wasPaused = session.isPaused
+            refreshReload()
+        }
         layoutPanel()
         updateStatusItem()
         onChange?()
@@ -455,9 +467,28 @@ final class SessionController: NSObject, NSMenuDelegate {
         }
     }
 
+    /// Looks for a newer version of the notes. Only while paused: the
+    /// frozen copy is never questioned in the middle of a sentence.
+    private func refreshReload() {
+        let changed = session.isPaused && !session.isEnded && changedDocument() != nil
+        if model.canReload != changed { model.canReload = changed }
+    }
+
+    private func changedDocument() -> NotesDocument? {
+        guard let latest = latestDocument?(),
+              Revision.of(NotesFormat.format(latest)) != session.revision else { return nil }
+        return latest
+    }
+
+    func reload() {
+        guard session.isPaused, let document = changedDocument() else { return }
+        onReload?(document)
+    }
+
     private func setHover(_ inside: Bool) {
         hoverWork?.cancel()
         if inside {
+            if !hovering { refreshReload() }
             hovering = true
             refreshControls()
         } else {
@@ -573,6 +604,7 @@ final class SessionController: NSObject, NSMenuDelegate {
         menu.addItem(state)
         menu.addItem(.separator())
         let hidden = session.panelState == .hidden
+        refreshReload()
         add(menu, session.isPaused ? L("Resume reading") : L("Pause"), #selector(menuTogglePlay))
             .isEnabled = !hidden && !(session.isPaused && session.isAtSectionEnd)
         let hide = add(menu, hidden ? L("Show again, paused") : L("Hide"), #selector(menuToggleHidden))
@@ -593,6 +625,7 @@ final class SessionController: NSObject, NSMenuDelegate {
             screens.submenu = sub
             menu.addItem(screens)
         }
+        if model.canReload { add(menu, L("Reload Notes"), #selector(menuReload)) }
         menu.addItem(.separator())
         let sourcesTitle = session.mode == .voice
             ? (listening ? L("Microphone · voice follow is listening") : L("Microphone · voice follow paused, nothing is listened to"))
@@ -620,6 +653,7 @@ final class SessionController: NSObject, NSMenuDelegate {
     @objc private func menuLibrary() { onShowLibrary?() }
     @objc private func menuSettings() { onShowSettings?() }
     @objc private func menuEnd() { end() }
+    @objc private func menuReload() { reload() }
     @objc private func menuChooseScreen(_ sender: NSMenuItem) {
         if let screen = sender.representedObject as? NSScreen { choose(screen: screen) }
     }
@@ -663,6 +697,8 @@ final class SessionController: NSObject, NSMenuDelegate {
 
     var currentScreen: NSScreen? { screen }
     var visibleLines: Int { model.lines }
+    var reloadOffered: Bool { refreshReload(); return model.canReload }
+    var noticeText: String? { model.notice }
     /// Frame the panel is heading to; equal to its frame once settled.
     var panelFrame: NSRect { panelSpring.target }
     var panelIsAnimating: Bool { panelSpring.isAnimating }

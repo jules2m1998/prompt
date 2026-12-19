@@ -143,4 +143,38 @@ import Testing
         store.save(custom)
         #expect(UserDefaultsSettingsStore(defaults: defaults).load() == custom)
     }
+
+    // MARK: Reloading changed notes
+
+    func notes(_ opening: String, extra: String = "") throws -> NotesDocument {
+        try NotesFormat.parse("# Talk\n\n## Opening {#opening}\n\(opening)\n\n## Close {#close}\nThank you all.\n\(extra)")
+    }
+
+    @Test func reloadKeepsTheWordWhenTheChangeIsAfterTheCursor() throws {
+        let session = ReadingSession(document: try notes("One two three four five six."))
+        session.seek(to: 3)
+        let plan = ReloadPlan.make(for: session, in: try notes("One two three four FIVE six seven."))
+        #expect(plan == ReloadPlan(sectionIndex: 0, wordIndex: 3, outcome: .samePosition))
+    }
+
+    @Test func reloadStopsAtTheFirstChangedWordBeforeTheCursor() throws {
+        let session = ReadingSession(document: try notes("One two three four five six."))
+        session.seek(to: 5)
+        let plan = ReloadPlan.make(for: session, in: try notes("One two new words three four five six."))
+        #expect(plan == ReloadPlan(sectionIndex: 0, wordIndex: 2, outcome: .textChanged))
+    }
+
+    @Test func reloadFollowsTheSectionIdentifierWhenSectionsMove() throws {
+        let session = ReadingSession(document: try notes("One two three."), sectionIndex: 1)
+        session.seek(to: 2)
+        let moved = try NotesFormat.parse("# Talk\n\n## Close {#close}\nThank you all.\n\n## Opening {#opening}\nOne two three.")
+        #expect(ReloadPlan.make(for: session, in: moved) == ReloadPlan(sectionIndex: 0, wordIndex: 2, outcome: .samePosition))
+    }
+
+    @Test func reloadFallsBackWhenTheSectionIsGone() throws {
+        let session = ReadingSession(document: try notes("One two three."), sectionIndex: 1)
+        session.seek(to: 2)
+        let single = try NotesFormat.parse("# Talk\n\n## Only {#only}\nJust this.")
+        #expect(ReloadPlan.make(for: session, in: single) == ReloadPlan(sectionIndex: 0, wordIndex: 0, outcome: .sectionMissing))
+    }
 }

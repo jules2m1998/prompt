@@ -49,6 +49,7 @@ enum Diagnostic {
         case "lot5": lot5(app)
         case "language": language(app)
         case "screenshots": screenshots(app)
+        case "reload": reload(app)
         case "spring": spring(app)
         case "indicators":
             // Stays open until its window is closed.
@@ -562,6 +563,49 @@ enum Diagnostic {
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    /// Notes changed on disk during a session: offered while paused only,
+    /// reloaded on request, position kept or flagged.
+    private static func reload(_ app: AppDelegate) {
+        guard let support = supportDirectory else { log("error", "PROMPT_SUPPORT_DIR required"); exit(2) }
+        let url = support.appendingPathComponent("reload.prompt.md")
+        func write(_ opening: String) {
+            try? "# Talk\n\n## Opening {#opening}\n\(opening)\n\n## Close {#close}\nThank you all.\n"
+                .write(to: url, atomically: true, encoding: .utf8)
+        }
+        write("One two three four five six seven eight.")
+        guard let text = try? String(contentsOf: url, encoding: .utf8), let document = try? NotesFormat.parse(text) else { exit(1) }
+        app.startSession(SessionSetup(document: document, sourceURL: url, mode: .automatic))
+        guard let first = app.sessionController else { exit(1) }
+        first.session.seek(to: 4)
+        log("unchanged.offered", first.reloadOffered)
+        write("One two three four five six seven eight nine ten.")
+        first.session.play()
+        log("reading.offered", first.reloadOffered)
+        first.session.pause()
+        log("paused.offered", first.reloadOffered)
+        first.reload()
+        after(0.5) {
+            guard let second = app.sessionController else { log("error", "no session after reload"); exit(1) }
+            log("new.session", second !== first)
+            log("after.change.behind.cursor", "word=\(second.session.wordIndex) of \(second.session.wordCount) paused=\(second.session.isPaused) mode=\(second.session.mode.rawValue) notice=\(second.noticeText ?? "none")")
+            write("Zero one two three four five.")
+            second.reload()
+            after(0.5) {
+                guard let third = app.sessionController else { exit(1) }
+                log("after.change.before.cursor", "word=\(third.session.wordIndex) notice=\(third.noticeText ?? "none")")
+                third.session.goToSection(1)
+                try? "# Talk\n\n## Only {#only}\nJust this.\n".write(to: url, atomically: true, encoding: .utf8)
+                third.reload()
+                after(0.5) {
+                    guard let fourth = app.sessionController else { exit(1) }
+                    log("after.section.removed", "section=\(fourth.session.section.id) word=\(fourth.session.wordIndex) notice=\(fourth.noticeText ?? "none")")
+                    log("offered.after.reload", fourth.reloadOffered)
+                    finish(app)
                 }
             }
         }

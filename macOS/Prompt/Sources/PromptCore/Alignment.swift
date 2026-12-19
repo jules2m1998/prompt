@@ -43,6 +43,9 @@ public enum LexicalAlignment {
         public var minimumPositions = 3
         public var farAnchors = 3
         public var minimumDensity = 0.4
+        /// Spoken language. Decides which words are hesitations, which are
+        /// too common to count as evidence, and how numbers compare.
+        public var language = AlignmentLanguage.general
         public init() {}
     }
 
@@ -58,11 +61,8 @@ public enum LexicalAlignment {
         case staleRevision, remoteVoice, provisional, silence, insufficientEvidence
     }
 
-    static let fillers: Set<String> = ["euh", "hum", "bon", "bah", "ben"]
-    static let common: Set<String> = Set("je j un une le la les de des du dans que qui qu et ou au a sur par nous vous mon ma il elle pas pour avec ce ca cette ces est suis ont sont depuis notre votre ai mais donc alors aussi comme".split(separator: " ").map(String.init))
-
     /// Comparison form. “full-stack” yields two fragments.
-    public static func tokens(_ text: String) -> [String] {
+    public static func tokens(_ text: String, language: AlignmentLanguage = .general) -> [String] {
         let folded = text.lowercased().decomposedStringWithCanonicalMapping.unicodeScalars
             .filter { ![.nonspacingMark, .spacingMark, .enclosingMark].contains($0.properties.generalCategory) }
         var result: [String] = []
@@ -70,8 +70,8 @@ public enum LexicalAlignment {
         func flush() {
             guard !current.isEmpty else { return }
             defer { current = "" }
-            if fillers.contains(current) { return }
-            if current == "5" { result.append("cinq"); return }
+            if language.fillers.contains(current) { return }
+            if let digits = language.numbers[current] { result.append(digits); return }
             result.append(current.count > 4 && current.hasSuffix("s") ? String(current.dropLast()) : current)
         }
         for scalar in folded {
@@ -89,12 +89,19 @@ public enum LexicalAlignment {
 
     struct Match { var end: Int; var score: Int; var indices: [Int] }
 
+    /// A word that can prove a position: long enough and not a function
+    /// word, or a number.
+    static func isDistinctive(_ token: String, language: AlignmentLanguage) -> Bool {
+        if token.unicodeScalars.allSatisfy({ $0.properties.numericType != nil }) { return true }
+        return token.count >= 3 && !language.common.contains(token)
+    }
+
     static func match(words: [String], text: String, start: Int, thresholds t: Thresholds) -> Match? {
-        let heard = Array(tokens(text).suffix(t.heardTail))
+        let heard = Array(tokens(text, language: t.language).suffix(t.heardTail))
         guard !heard.isEmpty, start < words.count else { return nil }
         var refs: [(token: String, index: Int)] = []
         for (k, word) in words[start..<min(words.count, start + t.window)].enumerated() {
-            for token in tokens(word) { refs.append((token, start + k)) }
+            for token in tokens(word, language: t.language) { refs.append((token, start + k)) }
         }
         func indexOf(_ token: String, from: Int) -> Int? {
             guard from < heard.count else { return nil }
@@ -114,7 +121,7 @@ public enum LexicalAlignment {
                 h = next
                 hits.append(ref)
             }
-            let anchors = hits.filter { $0.token.count >= 3 && !common.contains($0.token) }
+            let anchors = hits.filter { isDistinctive($0.token, language: t.language) }
             let score = Set(anchors.map(\.token)).count
             if score < t.minimumAnchors || Set(hits.map(\.index)).count < t.minimumPositions { continue }
             guard let end = anchors.last?.index else { continue }
@@ -137,12 +144,13 @@ public enum LexicalAlignment {
     /// `start`, each new word advances at once, without waiting for the
     /// evidence that a jump requires. Tolerates a word misheard, added or
     /// skipped now and then. Returns the next word to read.
-    static func prefix(words: [String], start: Int, text: String, window: Int = 40) -> Int? {
-        let heard = tokens(text)
+    static func prefix(words: [String], start: Int, text: String, window: Int = 40,
+                       language: AlignmentLanguage = .general) -> Int? {
+        let heard = tokens(text, language: language)
         guard !heard.isEmpty, start < words.count else { return nil }
         var refs: [(token: String, index: Int)] = []
         for (k, word) in words[start..<min(words.count, start + window)].enumerated() {
-            for token in tokens(word) { refs.append((token, start + k)) }
+            for token in tokens(word, language: language) { refs.append((token, start + k)) }
         }
         guard let first = refs.first else { return nil }
         var best: Int?
@@ -252,7 +260,8 @@ public final class VoiceFollower {
         if proposal.abstention == nil || proposal.abstention == .insufficientEvidence {
             let reached = proposal.abstention == nil ? proposal.position : start
             if let next = LexicalAlignment.prefix(words: session.section.words, start: origin, text: segment.text,
-                                                  window: thresholds.window), next > reached {
+                                                  window: thresholds.window, language: thresholds.language),
+               next > reached {
                 proposal = LexicalAlignment.Proposal(position: next, indices: [], abstention: nil)
             }
         }

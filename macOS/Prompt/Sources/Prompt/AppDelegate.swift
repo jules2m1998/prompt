@@ -133,8 +133,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     // MARK: Session
 
-    func startSession(_ setup: SessionSetup) {
+    /// Setup of the running session, kept to restart it on a reload.
+    private var currentSetup: SessionSetup?
+
+    /// Latest valid notes for the running session: the open editor when it
+    /// holds the same document, otherwise the file.
+    private func latestDocument(for controller: SessionController) -> NotesDocument? {
+        if let editor = model.editor, controller.fromEditor || (editor.editing.url != nil && editor.editing.url == controller.sourceURL) {
+            guard editor.editing.validate() == nil else { return nil }
+            return try? NotesFormat.parse(editor.editing.currentText)
+        }
+        guard let url = controller.sourceURL, let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        return try? NotesFormat.parse(text)
+    }
+
+    /// Explicit reload while paused. The old session ends without the usual
+    /// end-of-session steps and a new one starts paused on the new text.
+    private func reloadSession(_ controller: SessionController, with document: NotesDocument) {
+        guard var setup = currentSetup, controller === sessionController, controller.session.isPaused else { return }
+        let plan = ReloadPlan.make(for: controller.session, in: document)
+        let panelState = controller.session.panelState
+        let screen = controller.currentScreen
+        setup.document = document
+        setup.sectionIndex = plan.sectionIndex
+        setup.wordIndex = plan.wordIndex
+        setup.mode = controller.session.mode
+        controller.onEnd = nil
+        controller.onChange = nil
+        controller.end()
+        sessionController = nil
+        startSession(setup, on: screen)
+        guard let new = sessionController else { return }
+        if panelState != .hidden { new.session.setPanelState(panelState) }
+        switch plan.outcome {
+        case .samePosition: new.show(notice: L("Notes reloaded"))
+        case .textChanged: new.show(notice: L("Notes reloaded · the text changed, check your position"))
+        case .sectionMissing: new.show(notice: L("Notes reloaded · this section no longer exists"))
+        }
+    }
+
+    func startSession(_ setup: SessionSetup, on screen: NSScreen? = nil) {
         sessionController?.end()
+        currentSetup = setup
         var voiceSource: TranscriptionSource?
         if setup.mode == .voice {
             voiceSource = Diagnostic.simulatedVoice ?? setup.voiceLocale.flatMap(VoiceSupport.makeMicrophoneSource)
@@ -142,7 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let controller = SessionController(
             document: setup.document, sourceURL: setup.sourceURL, sectionIndex: setup.sectionIndex,
             wordIndex: setup.wordIndex, mode: setup.mode, settings: settingsStore.load(),
-            preferredScreen: mainWindow?.screen, voiceSource: voiceSource)
+            preferredScreen: screen ?? mainWindow?.screen, voiceSource: voiceSource)
         controller.fromEditor = setup.fromEditor
         controller.onChange = { [weak self, weak controller] in
             guard let self, let controller else { return }
@@ -158,6 +198,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if Diagnostic.requested == nil { self.showMainWindow() }
         }
         controller.onShowLibrary = { [weak self] in self?.showMainWindow() }
+        controller.latestDocument = { [weak self, weak controller] in
+            guard let self, let controller else { return nil }
+            return self.latestDocument(for: controller)
+        }
+        controller.onReload = { [weak self, weak controller] document in
+            guard let self, let controller else { return }
+            self.reloadSession(controller, with: document)
+        }
         controller.onShowSettings = { [weak self] in self?.showSettings(nil) }
         sessionController = controller
         model.markDiscovered()
