@@ -60,6 +60,7 @@ enum Diagnostic {
             log("notice", controller.noticeText ?? "none")
             withExtendedLifetime(blocker) { finish(app) }
         case "spring": spring(app)
+        case "privacy": privacy(app)
         case "indicators":
             // Stays open until its window is closed.
             let host = NSHostingView(rootView: VoiceIndicatorGallery())
@@ -203,8 +204,12 @@ enum Diagnostic {
                         log("draft.recoverable", model.drafts.all().first?.document.title ?? "none")
                         // Rehearse, then return to editing.
                         app.mainWindow?.undoManager?.undo()
-                        reopened.editing.keepDraft(overDiskText: written + "\n")
+                        reopened.editing.keepDraft()
                         reopened.updateSelected { $0.body = "Merci." }
+                        // Keeping the draft must not let a later save through.
+                        reopened.flush()
+                        log("kept.draft.file.intact", (try? String(contentsOf: target, encoding: .utf8)) == written + "\n")
+                        log("kept.draft.status.conflict", reopened.status == .conflict)
                         reopened.rehearse()
                         after(0.6) {
                             log("rehearsal.section", app.sessionController?.session.section.name ?? "none")
@@ -213,6 +218,90 @@ enum Diagnostic {
                             after(0.3) {
                                 log("back.to.editing", model.route == .editor)
                                 model.editor?.editing.discardDraft()
+                                exit(0)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Privacy hide on the Mac: every window that could show notes goes at
+    /// once, nothing comes back unasked, and the return is paused.
+    static func privacy(_ app: AppDelegate) {
+        guard supportDirectory != nil else { log("error", "PROMPT_SUPPORT_DIR required"); exit(2) }
+        guard let sample = AppResources.trialText.flatMap({ try? NotesFormat.parse($0) }) else { exit(1) }
+        let voice = SimulatedTranscription()
+        simulatedVoice = voice
+        func visible() -> [String] {
+            NSApp.windows.filter { $0.isVisible && !$0.className.contains("StatusBar") && !$0.className.contains("Menu") }
+                .map { $0.className + ($0.isSheet ? "(sheet)" : "") }.sorted()
+        }
+        // Library, then the editor with a comparison sheet, then settings.
+        app.showMainWindow()
+        app.model.newDocument()
+        app.model.editor?.comparison = (mine: "mine", disk: "disk")
+        app.showSettings(nil)
+        after(1.2) {
+            app.startSession(SessionSetup(document: sample, sourceURL: nil, mode: .voice))
+            guard let controller = app.sessionController else { exit(1) }
+            let session = controller.session
+            // The session steps the library aside; the reader brings it back.
+            app.showMainWindow()
+            app.showSettings(nil)
+            session.seek(to: 8)
+            session.play()
+            after(1.0) {
+                log("before.windows", visible().joined(separator: ","))
+                log("before.listening", "\(controller.isListening) source=\(voice.isRunning)")
+                let started = ProcessInfo.processInfo.systemUptime
+                controller.toggleHidden()
+                log("hide.milliseconds", String(format: "%.1f", (ProcessInfo.processInfo.systemUptime - started) * 1000))
+                log("hidden.windows.left", visible().isEmpty ? "none" : visible().joined(separator: ","))
+                log("hidden.panel", !controller.panelIsVisible)
+                log("hidden.library", app.mainWindow?.isVisible == false)
+                log("hidden.settings", app.settingsWindow?.isVisible == false)
+                log("hidden.paused", session.isPaused)
+                log("hidden.source.stopped", !voice.isRunning && !controller.isListening)
+                log("hidden.word", session.wordIndex)
+                // Everything that could bring something back unasked.
+                session.play()
+                voice.say("Je suis développeur depuis cinq ans", start: 0, end: 2)
+                controller.apply(settings: app.settingsStore.load())
+                NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+                NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+                controller.reload()
+                after(0.8) {
+                    log("unasked.windows", visible().isEmpty ? "none" : visible().joined(separator: ","))
+                    log("unasked.word", session.wordIndex)
+                    log("unasked.source.stopped", !voice.isRunning)
+                    // The reader opens the library by hand while hidden: the
+                    // command must hide it, not reveal the rest.
+                    app.showMainWindow()
+                    log("library.on.request", app.mainWindow?.isVisible == true)
+                    log("library.on.request.panel.still.hidden", !controller.panelIsVisible)
+                    controller.toggleHidden()
+                    log("second.hide.windows.left", visible().isEmpty ? "none" : visible().joined(separator: ","))
+                    // Deliberate restore.
+                    controller.toggleHidden()
+                    after(1.0) {
+                        log("restored.windows", visible().joined(separator: ","))
+                        log("restored.panel", controller.panelIsVisible)
+                        log("restored.paused", session.isPaused)
+                        log("restored.source.stopped", !voice.isRunning && !controller.isListening)
+                        log("restored.word", session.wordIndex)
+                        log("restored.mode", session.mode.rawValue)
+                        // Sleep hides everything as well.
+                        session.play()
+                        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.willSleepNotification, object: nil)
+                        after(0.3) {
+                            log("sleep.windows.left", visible().isEmpty ? "none" : visible().joined(separator: ","))
+                            log("sleep.source.stopped", !voice.isRunning)
+                            // Ending while hidden brings nothing back.
+                            controller.end()
+                            after(0.5) {
+                                log("ended.hidden.windows", visible().isEmpty ? "none" : visible().joined(separator: ","))
                                 exit(0)
                             }
                         }

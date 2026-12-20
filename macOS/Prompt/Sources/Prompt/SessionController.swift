@@ -90,6 +90,10 @@ final class SessionController: NSObject, NSMenuDelegate {
     var fromEditor = false
     var onShowLibrary: (() -> Void)?
     var onShowSettings: (() -> Void)?
+    /// Set by the application: hides or restores every private surface.
+    var onToggleHidden: (() -> Void)?
+    /// Something private is on screen, this panel or any other window.
+    var isAnythingShown: (() -> Bool)?
     /// Latest valid version of the notes, when it differs from the frozen copy.
     var latestDocument: (() -> NotesDocument?)?
     /// The reader asked to reload, while paused.
@@ -505,7 +509,9 @@ final class SessionController: NSObject, NSMenuDelegate {
     /// Looks for a newer version of the notes. Only while paused: the
     /// frozen copy is never questioned in the middle of a sentence.
     private func refreshReload() {
-        let changed = session.isPaused && !session.isEnded && changedDocument() != nil
+        // Never while hidden: a reload starts a new session, which would
+        // put the panel back on screen without being asked.
+        let changed = session.isPaused && !session.isEnded && session.panelState != .hidden && changedDocument() != nil
         if model.canReload != changed { model.canReload = changed }
     }
 
@@ -516,7 +522,7 @@ final class SessionController: NSObject, NSMenuDelegate {
     }
 
     func reload() {
-        guard session.isPaused, let document = changedDocument() else { return }
+        guard session.isPaused, session.panelState != .hidden, let document = changedDocument() else { return }
         onReload?(document)
     }
 
@@ -569,15 +575,26 @@ final class SessionController: NSObject, NSMenuDelegate {
 
     // MARK: Hiding and screens
 
+    /// The hide command: shortcut and menus. The application decides,
+    /// because hiding covers every private window, not only this panel.
     func toggleHidden() {
-        if session.panelState == .hidden {
-            if screen == nil || !NSScreen.screens.contains(where: { $0 == screen }) {
-                screen = Self.defaultScreen(startingFrom: nil)
-            }
-            session.reveal()
+        if let onToggleHidden {
+            onToggleHidden()
+        } else if session.panelState == .hidden {
+            revealPaused()
         } else {
             session.hide()
         }
+    }
+
+    /// Deliberate return of the panel. Always paused; the microphone only
+    /// comes back when the reader starts reading again.
+    func revealPaused() {
+        guard session.panelState == .hidden else { return }
+        if screen == nil || !NSScreen.screens.contains(where: { $0 == screen }) {
+            screen = Self.defaultScreen(startingFrom: nil)
+        }
+        session.reveal()
     }
 
     private func screensChanged() {
@@ -642,7 +659,9 @@ final class SessionController: NSObject, NSMenuDelegate {
         refreshReload()
         add(menu, session.isPaused ? L("Resume reading") : L("Pause"), #selector(menuTogglePlay))
             .isEnabled = !hidden && !(session.isPaused && session.isAtSectionEnd)
-        let hide = add(menu, hidden ? L("Show again, paused") : L("Hide"), #selector(menuToggleHidden))
+        // While anything private is on screen the command hides.
+        let restores = hidden && isAnythingShown?() != true
+        let hide = add(menu, restores ? L("Show again, paused") : L("Hide"), #selector(menuToggleHidden))
         if let combination = hotKeyCombination {
             hide.keyEquivalent = combination.key
             hide.keyEquivalentModifierMask = combination.menuModifiers

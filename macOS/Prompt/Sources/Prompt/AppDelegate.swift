@@ -15,6 +15,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var launched = false
     private var lastResumeSave: TimeInterval = 0
 
+    // MARK: Privacy
+
+    private let surfaces = PrivateSurfaces()
+    /// Hides every private surface at once and remembers what it removed.
+    private(set) lazy var privacy = PrivacyShield { [weak self] in
+        guard let self else { return [] }
+        if let settings = self.settingsWindow {
+            self.surfaces.surface(for: settings).onConceal = { [weak self] in self?.settingsModel?.stopPreview() }
+        }
+        return self.surfaces.all(session: self.sessionController)
+    }
+    private var sessionWasHidden = false
+
+    /// The hide command, from the shortcut and the menus.
+    func togglePrivacy() { privacy.toggle() }
+
+    /// A window the reader opens by hand is theirs to show, even while the
+    /// rest stays hidden.
+    private func shownOnRequest(_ window: NSWindow?) {
+        if let window { privacy.forget(surfaces.surface(for: window)) }
+    }
+
     // MARK: Lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -31,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         model.endSession = { [weak self] in self?.sessionController?.end() }
         model.revealSession = { [weak self] in self?.revealSession() }
         model.showSettings = { [weak self] in self?.showSettings(nil) }
+        model.isConcealed = { [weak self] in self?.privacy.isEngaged ?? false }
         launched = true
         if let diagnostic = Diagnostic.requested {
             Diagnostic.run(diagnostic, app: self)
@@ -48,6 +71,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // Quitting must not lose a text that neither the file nor the draft holds.
+        if model.editor != nil, !model.closeEditorIfPossible() {
+            showMainWindow()
+            return .terminateCancel
+        }
+        return .terminateNow
+    }
 
     func applicationWillTerminate(_ notification: Notification) {
         // Quitting ends the session and handles unsaved drafts.
@@ -85,6 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             window.delegate = self
             mainWindow = window
         }
+        shownOnRequest(mainWindow)
         mainWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -177,6 +210,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func startSession(_ setup: SessionSetup, on screen: NSScreen? = nil) {
         sessionController?.end()
+        // Starting a session is a deliberate act: the panel shows.
+        privacy.disengageWithoutRestoring()
+        sessionWasHidden = false
         currentSetup = setup
         var voiceSource: TranscriptionSource?
         if setup.mode == .voice {
@@ -198,7 +234,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self.model.sessionInfo = nil
             self.sessionController = nil
             if controller?.fromEditor == true, self.model.editor != nil { self.model.route = .editor }
-            if Diagnostic.requested == nil { self.showMainWindow() }
+            // Ended while hidden: nothing comes back on screen by itself.
+            let hidden = self.privacy.isEngaged
+            self.privacy.disengageWithoutRestoring()
+            self.sessionWasHidden = false
+            if Diagnostic.requested == nil, !hidden { self.showMainWindow() }
         }
         controller.onShowLibrary = { [weak self] in self?.showMainWindow() }
         controller.latestDocument = { [weak self, weak controller] in
@@ -210,6 +250,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self.reloadSession(controller, with: document)
         }
         controller.onShowSettings = { [weak self] in self?.showSettings(nil) }
+        controller.onToggleHidden = { [weak self] in self?.togglePrivacy() }
+        controller.isAnythingShown = { [weak self] in self?.privacy.hasShownSurface ?? false }
         sessionController = controller
         model.markDiscovered()
         // The management window steps aside for the presentation.
@@ -221,6 +263,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func sessionChanged(_ controller: SessionController) {
         let session = controller.session
         guard !session.isEnded else { return }
+        // However the panel got hidden (shortcut, menu, sleep, lost screen),
+        // every other private window goes with it. However it came back
+        // (always on request), what was removed comes back with it.
+        let hidden = session.panelState == .hidden
+        if hidden != sessionWasHidden {
+            sessionWasHidden = hidden
+            if hidden { privacy.engage() } else { privacy.release() }
+        }
         let info = SessionInfo(title: controller.documentTitle, section: session.section.name,
                                counter: session.counterText, isPaused: session.isPaused,
                                isHidden: session.panelState == .hidden)
@@ -237,7 +287,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func revealSession() {
         guard let controller = sessionController else { return }
-        if controller.session.panelState == .hidden { controller.toggleHidden() }
+        // Asked from the library: a deliberate return, paused.
+        if controller.session.panelState == .hidden { controller.revealPaused() }
         else { controller.session.setPanelState(.reading) }
         mainWindow?.orderOut(nil)
     }
@@ -273,12 +324,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             settingsWindow = window
         }
         settingsModel?.fit(to: sessionController?.currentScreen ?? mainWindow?.screen ?? NSScreen.main)
+        shownOnRequest(settingsWindow)
         settingsWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
     @objc func toggleReading(_ sender: Any?) { sessionController?.session.togglePlay() }
-    @objc func toggleHidden(_ sender: Any?) { sessionController?.toggleHidden() }
+    @objc func toggleHidden(_ sender: Any?) { togglePrivacy() }
     @objc func endSession(_ sender: Any?) { sessionController?.end() }
     @objc func showLibrary(_ sender: Any?) { showMainWindow() }
 
@@ -289,7 +341,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 item.title = sessionController?.session.isPaused == false ? L("Pause") : L("Resume reading")
             }
             if item.action == #selector(toggleHidden(_:)) {
-                item.title = sessionController?.session.panelState == .hidden ? L("Show again, paused") : L("Hide the prompter")
+                let restores = sessionController?.session.panelState == .hidden && !privacy.hasShownSurface
+                item.title = restores ? L("Show again, paused") : L("Hide the prompter")
             }
             return sessionController != nil
         case #selector(saveDocument(_:)):
