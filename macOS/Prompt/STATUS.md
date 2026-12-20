@@ -1,6 +1,6 @@
 # Prompt for macOS · V1 status
 
-State on 19 December 2026. Every result is qualified as **tested on Mac**, **tested on simulated data**, **failed** or **not tested**.
+State on 20 December 2026, after the V1 stabilisation pass. Every result is qualified as **tested on Mac**, **tested on simulated data**, **failed** or **not tested**.
 
 ## Configuration and commands
 
@@ -12,7 +12,7 @@ State on 19 December 2026. Every result is qualified as **tested on Mac**, **tes
 ```sh
 cd macOS/Prompt
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-swift test                         # 56 tests, 5 suites
+swift test                         # 73 tests, 6 suites
 scripts/build-app.sh release       # produces build/Prompt.app
 open build/Prompt.app
 
@@ -35,6 +35,8 @@ PROMPT_CORPUS=$PWD/../../tests/conversation-v1.json \
 | `buttons` | Renders a contact sheet of play-button looks |
 | `reload` | Notes changed on disk during a session, reloaded while paused |
 | `shortcut` | The hide shortcut when ⌃⌥⌘H is already taken |
+| `privacy` | The privacy hide over every window, attempts to come back unasked, the paused return |
+| `idle` | Processor use at rest and objects left behind by twenty sessions |
 | `screenshots` | Regenerates the images of `docs/images/` |
 
 Environment: `PROMPT_SUPPORT_DIR` (isolated data, required), `PROMPT_SNAPSHOT_DIR` (PNG snapshots of the views, rendered in process), `PROMPT_LANGUAGE` (`english`, `french`), `PROMPT_KEYS` (file of text keys to check against the French table). For the trial: `PROMPT_CORPUS`, `PROMPT_RUNS` (3 by default), `PROMPT_VARIANT` (`direct`, `check`, `steps`, `reason`), `PROMPT_TRACE`, `PROMPT_CONTEXT_ONLY`.
@@ -44,7 +46,7 @@ Environment: `PROMPT_SUPPORT_DIR` (isolated data, required), `PROMPT_SNAPSHOT_DI
 - Web mock-up, `node --test tests/{format,suivi,recherche,contexte,conversation-v1}.cjs`: 127 passed, Node 22.18. Tested on simulated data.
 - Playwright interface scenarios: not tested, Playwright is not installed in the repository.
 - `experiments/PromptCaptureLab`: absent. Results of the sharing laboratory: not tested.
-- `swift test`: 56 tests passed in 5 suites. Tested on simulated data.
+- `swift test`: 73 tests passed in 6 suites. Tested on simulated data.
 - `scripts/check-privacy.sh`: 9 checks passed (no network API, remote address, remote model, analytics, private system call, screen capture or audio written to disk; transcripts not Codable).
 
 ## Lot 1 · Reader without audio
@@ -58,7 +60,8 @@ Done: floating panel under the camera, three heights (reading, compact, notch), 
 
 Done: reader and writer of the format (port of `prototype/notes.js`), editor with styles and cues, library, recovery drafts, atomic saving, detection of external changes, rehearsal from the editor.
 
-- Tested on Mac (`--diagnostic lot2`, isolated data): draft created on the first change, section move with undo, saved file conforms, draft removed after saving, reopening identical, conflict detected without overwriting, incomplete document reported with a recoverable draft.
+- Tested on Mac (`--diagnostic lot2`, isolated data): draft created on the first change, section move with undo, saved file conforms, draft removed after saving, reopening identical, conflict detected without overwriting, file intact after "Keep Draft" and a later save, incomplete document reported with a recoverable draft.
+- Correction to an earlier claim: the undo of a section move was reported as tested while the diagnostic printed `move.undone=false`. The check was wrong, not the editor: a scripted run has no user events, so the undo manager never closed its group and one undo took back several steps. The check now undoes the move alone and passes. Not tested by hand: ⌘Z after a real click.
 - Not tested by hand: real Open and Save panels, Finder association and drag and drop, a really full disk.
 
 ## Lot 3 · Settings and automatic reading
@@ -146,6 +149,44 @@ The session reads a frozen copy. When the notes change during a session, in the 
 - Notes or a text file dragged onto the main window open as from the Finder; other file types are refused. During a session a dropped document joins the library and never replaces what is being read. Tested on Mac by scripted call of the handler (`--diagnostic reload`). Not tested: a real drag from the Finder, and the highlight drawn while dragging.
 - Hide shortcut: when ⌃⌥⌘H is held by another application, the session takes ⌃⌥⇧⌘H, then ⌃⌥⌘P, shows which one in the panel and in the menu, and says so when none is free. Tested on Mac (`--diagnostic shortcut`): with ⌃⌥⌘H taken, the session registered ⌃⌥⇧⌘H and announced it. Not tested: pressing the fallback combination by hand.
 
+## Stabilisation pass, 20 December 2026
+
+An independent audit named two risks. Both were confirmed by reading the code, fixed, and covered by tests.
+
+### Save conflicts
+
+- Confirmed: "Keep Draft" took the external version as the new base revision. The next automatic save wrote over the external change, 1.2 s after the next keystroke, or after a restart when the draft was reopened.
+- Fixed: the base revision only moves on a read or a write the reader asked for. A conflict suspends automatic saving of that file; changes go to the draft. It ends on "Replace with My Draft" (only if the file is still the version shown; otherwise the new version is shown and nothing is written), "Use the File Version", or "Save a Copy". A file that exists but cannot be read is a failure, not an unchanged file. A draft that cannot be written is reported, and the editor refuses to close or quit when neither the file nor the draft holds the text.
+- Tested on simulated data (`swift test`, 18 store tests, 10 new): later saves after "Keep Draft", closing and restarting, replacing only the version seen, taking the file version, saving a copy, file back to the base version, unreadable file, unwritable draft, recovered draft with an intact file, draft with no known base.
+- Tested on Mac (`--diagnostic lot2`): `kept.draft.file.intact=true`, `kept.draft.status.conflict=true` on a real file.
+- Not tested by hand: the conflict dialog and the comparison sheet with a real second editor, a really full disk, the "Keep Editing / Close Anyway" alert.
+
+### Privacy hide
+
+- Confirmed: the shortcut and the menus only removed the prompter panel. Library, editor, settings and sheets stayed on screen.
+- Fixed: `PrivacyShield` (core) and `PrivateSurfaces` (application). Every window of the application that can show notes is removed at once; open and save panels are cancelled; the settings preview stops. Sleep, a lost screen and ⌘H hide in the same way. The command hides as long as anything private is on screen and restores only what it removed. Reloading notes is not offered while hidden; a session ended while hidden brings nothing back; a voice session whose checks finish after a hide does not start.
+- Tested on simulated data (`swift test`, 8 privacy tests).
+- Tested on Mac (`--diagnostic privacy`, simulated voice): library, editor with a comparison sheet, settings and panel all gone in about 30 ms; reading paused, source stopped, word 8 kept; nothing back after an attempt to play, a transcript, a settings change, a screen notification, a wake notification and a reload; the library opened by hand while hidden is hidden by the next command, not revealed; deliberate restore brings the four windows back, paused, source still stopped, same word, same mode; a simulated sleep notification and a simulated application-hide notification hide everything and stop the source; ending while hidden leaves no window.
+- Not tested: the key press itself, a real sleep, a real ⌘H (it does not take effect in a scripted run; only its notification was simulated), a running `NSAlert` or open panel at the time of the hide, what a video-call application actually captures.
+- Limit: after ⌘H, clicking the Dock icon brings the library back, as macOS does for any application; the prompter stays hidden until the command.
+
+### Review of the rest
+
+| Area | Finding | State |
+|---|---|---|
+| External screens | The panel's screen was compared as an object; macOS replaces these objects when the arrangement changes, which could count as a lost screen. Now tracked by display identifier | Fixed. Not tested: no display was plugged or unplugged during the pass |
+| Sleep, lock, wake | A session hidden by sleep came back without its panel after the fix above; found by the diagnostic and corrected. Lock without sleep is still not detected (it needs an undocumented notification) | Fixed, tested on Mac with a simulated notification. Real sleep not tested |
+| Full screen, Spaces, Stage Manager | Nothing found by reading. The panel joins all Spaces and is a full-screen auxiliary | Not tested, needs the owner |
+| Recovery after an incident | Drafts and the resume point were already kept; conflicts now survive a restart | Tested on simulated data |
+| Microphone lost | Already handled: manual mode, same word, paused | Tested on simulated data (`lot4`). Not tested with a real device |
+| Permissions refused | Already handled: explanation, manual reading offered, no second prompt | Read in the code. Not tested: needs a refusal in System Settings |
+| Shortcuts | The Session menu always showed ⌃⌥⌘H even when a fallback was registered; a hot-key handler answered any hot key of the process | Fixed. `shortcut` diagnostic passes |
+| Leaks and leftover tasks | Twenty sessions started, played, hidden, restored and ended: no controller, session or status item left | Tested on Mac (`--diagnostic idle`) |
+| Processor at rest | Library 0.1 to 1 %, session paused 0.05 %, hidden 0.01 to 0.07 % of one core over 4 s | Tested on Mac (`--diagnostic idle`) |
+| Translations | "Undo" was used for Cancel buttons; two keys had two French translations ("Edit", "Pause"). 264 keys in the code, none without a translation, no placeholder mismatch | Fixed, tested on Mac (`--diagnostic language`) |
+| Reduced motion | Handle highlights and the play-button press animated regardless | Fixed. Not tested by eye |
+| Accessibility | Icon-only buttons carry labels. VoiceOver was not run | Read in the code. Not tested |
+
 ## Lot 6 · Delivery review
 
 - Checked by reading the code: no network call in `Sources/` (no `URLSession`, no remote URL, no `PrivateCloudComputeLanguageModel`). The conversation is never written to disk. On disk: the user's documents, drafts, library, resume point, settings.
@@ -155,8 +196,18 @@ The session reads a frozen copy. When the notes change during a session, in the 
 
 ## To be validated by the owner
 
-1. Run `open build/Prompt.app`, start reading the example, then put another application in full screen and check that the panel stays visible. Also try Stage Manager and a second Space.
-2. Open, save as, and drag a `.prompt.md` from the Finder.
-3. Put the Mac to sleep while reading, then check the paused resume at the same word.
-4. Switch the language in the settings during a session and look at every screen.
-5. Screen sharing with a second device, following `docs/Validation.md`.
+In order of what they decide:
+
+1. **Privacy hide.** Open the library and the settings, start reading, press ⌃⌥⌘H: everything must go. Press again: everything comes back, paused. Try it with the editor open, and from another application in front.
+2. **Full screen.** Start reading the example, put another application in full screen and check that the panel stays visible. Also Stage Manager and a second Space.
+3. **Save conflict.** Open notes in Prompt and in a text editor, change both, choose "Keep Draft", keep typing, then look at the file: the outside change must still be there. Quit and reopen: the draft is listed and still in conflict.
+4. **Screens.** Unplug the external display while reading on it, and plug one in while reading on the built-in display.
+5. **Sleep.** Close the lid while reading with the microphone, reopen: hidden, paused, microphone off.
+6. **Microphone.** Refuse the permission once; unplug a headset while reading by voice.
+7. Open, save as, and drag a `.prompt.md` from the Finder.
+8. Switch the language in the settings during a session and look at every screen.
+9. Screen sharing with a second device, following `docs/Validation.md`.
+
+## Maturity
+
+The core rules are covered by 73 automated tests and 11 scripted runs on this Mac, and the two audit risks are closed in code and in tests. What a script cannot do has not been done: real key presses, real sleep, real displays, a real full-screen call, VoiceOver. V1 is a release candidate for the owner's own testing, not a validated release: items 1 to 6 above decide that.

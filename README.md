@@ -59,7 +59,7 @@ On first launch, click the example to open the reader. To try voice following: o
 ```sh
 cd macOS/Prompt
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-swift test                                   # 56 tests of the core
+swift test                                   # 73 tests of the core
 swift test --filter AlignmentTests           # one suite
 ```
 

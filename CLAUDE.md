@@ -53,7 +53,7 @@ PROMPT_SUPPORT_DIR=<isolated folder> PROMPT_SNAPSHOT_DIR=<folder> \
   build/Prompt.app/Contents/MacOS/Prompt --diagnostic lot1
 ```
 
-Diagnostics: `lot1` to `lot5`, `model-trial`, `language`, `spring`, `reload`, `shortcut`, `indicators`, `buttons`, `screenshots`. `screencapture` is not permitted; diagnostics render the views to images in process. Diagnostic mode uses isolated settings. `PROMPT_LANGUAGE=english|french` forces the interface language. `screenshots` regenerates the images of `docs/images/`.
+Diagnostics: `lot1` to `lot5`, `model-trial`, `language`, `spring`, `reload`, `shortcut`, `privacy`, `idle`, `indicators`, `buttons`, `screenshots`. `screencapture` is not permitted; diagnostics render the views to images in process. Diagnostic mode uses isolated settings. `PROMPT_LANGUAGE=english|french` forces the interface language. `screenshots` regenerates the images of `docs/images/`.
 
 `scripts/check-privacy.sh` checks the sources for network code, remote models, private system calls and audio written to disk. Run it after touching anything near audio, files or models.
 
@@ -106,6 +106,8 @@ Invariants that cross components:
 - Reading position and conversation context are independent. Hiding or ending purges the context but keeps the word.
 - Voice following (lot 4) does not depend on the suggestion model (lot 5). Suggestions start switched off in every session.
 - The prompter panel never becomes key and never activates the application.
+- Hiding covers every private surface (panel, library, editor, settings, sheets, dialogs) through `PrivacyShield`. Whatever hid the session, only a deliberate command brings anything back, paused, with no source restarted. A new window that can show notes needs no registration: the shield walks the application's windows. Do not add a path that shows a window while the shield is engaged, other than an explicit request from the reader.
+- The base revision of an edited document only moves on a read or a write the reader asked for. A conflict suspends automatic saving until an explicit choice. Never "accept" the disk version as the base to make a save go through.
 - Setting values, shortcuts and persistence are default proposals. Keep them isolated so they stay adjustable.
 
 ## Reporting
