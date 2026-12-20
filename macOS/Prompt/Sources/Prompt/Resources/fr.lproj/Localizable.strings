@@ -271,3 +271,6 @@
 "Notes reloaded · this section no longer exists" = "Notes rechargées · cette section n’existe plus";
 "Hide shortcut for this session: %@" = "Raccourci de masquage pour cette session : %@";
 "No hide shortcut available · use the menu bar" = "Aucun raccourci de masquage disponible · utilisez la barre des menus";
+"Neither the file nor the recovery draft could be written. Closing now would lose your changes." = "Ni le fichier ni le brouillon de récupération n’ont pu être écrits. Fermer maintenant ferait perdre vos modifications.";
+"Keep Editing" = "Continuer la modification";
+"Close Anyway" = "Fermer quand même";

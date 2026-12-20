@@ -48,13 +48,19 @@ public final class MemoryFileAccess: FileAccess {
     public var files: [URL: String] = [:]
     /// Simulates a full disk or a refused write.
     public var failWrites = false
+    /// Simulates a file that exists but cannot be read.
+    public var failReads = false
+    /// Limits the simulated failures to paths containing this text.
+    public var failureFilter: String?
     public init() {}
+    private func fails(_ url: URL) -> Bool { failureFilter.map { url.path.contains($0) } ?? true }
     public func read(_ url: URL) throws -> String {
+        if failReads, fails(url) { throw CocoaError(.fileReadNoPermission) }
         guard let text = files[url.standardizedFileURL] else { throw CocoaError(.fileReadNoSuchFile) }
         return text
     }
     public func write(_ text: String, to url: URL) throws {
-        if failWrites { throw CocoaError(.fileWriteOutOfSpace) }
+        if failWrites, fails(url) { throw CocoaError(.fileWriteOutOfSpace) }
         files[url.standardizedFileURL] = text
     }
     public func exists(_ url: URL) -> Bool { files[url.standardizedFileURL] != nil }
@@ -153,6 +159,11 @@ public enum SaveOutcome: Equatable, Sendable {
 }
 
 /// Document being edited, its revision on disk and its draft.
+///
+/// The base revision is the last text this document read from or wrote to
+/// its file. It only moves on a read or a write the reader asked for, so a
+/// file changed by another application stays a conflict, across automatic
+/// saves, closing and restarting, until the reader decides.
 public final class EditingDocument {
     public private(set) var url: URL?
     /// Current state, possibly incomplete.
@@ -161,6 +172,11 @@ public final class EditingDocument {
     public private(set) var savedText: String?
     public private(set) var isDirty = false
     public private(set) var hasUnsavedFailure = false
+    /// The file differs from the base revision. Automatic saving is
+    /// suspended; only an explicit decision ends the conflict.
+    public private(set) var isInConflict = false
+    /// Reason the recovery draft could not be written, if it could not.
+    public private(set) var draftError: String?
     public let draftID: UUID
     private let files: FileAccess
     private let drafts: DraftStore?
@@ -203,10 +219,15 @@ public final class EditingDocument {
         if let path = draft.sourcePath {
             let url = URL(fileURLWithPath: path)
             editing.url = url
-            // The base revision stays the draft's. A file changed
-            // since then will be reported as a conflict on save.
-            if let disk = try? files.read(url), Revision.of(disk) == draft.baseRevision { editing.savedText = disk }
-            else { editing.savedText = nil; editing.recoveredBaseRevision = draft.baseRevision }
+            // The base revision stays the draft's. A file changed since
+            // then is a conflict, and nothing is saved automatically.
+            if let disk = try? files.read(url), Revision.of(disk) == draft.baseRevision {
+                editing.savedText = disk
+            } else {
+                editing.savedText = nil
+                editing.recoveredBaseRevision = draft.baseRevision
+                editing.isInConflict = files.exists(url)
+            }
         }
         return editing
     }
@@ -237,36 +258,85 @@ public final class EditingDocument {
     }
 
     private func writeDraft() {
-        try? drafts?.save(RecoveryDraft(id: draftID, sourcePath: url?.path, baseRevision: baseRevision,
-                                        document: document, updatedAt: Date()))
+        guard let drafts else { return }
+        do {
+            try drafts.save(RecoveryDraft(id: draftID, sourcePath: url?.path, baseRevision: baseRevision,
+                                          document: document, updatedAt: Date()))
+            draftError = nil
+        } catch {
+            draftError = error.localizedDescription
+        }
+    }
+
+    private enum DiskState {
+        case same
+        case changed(String)
+        case missing
+        case unreadable(String)
+    }
+
+    /// Compares the file with the base revision. A file that exists but
+    /// cannot be read is never taken for an unchanged one.
+    private func diskState() -> DiskState {
+        guard let url else { return .missing }
+        guard files.exists(url) else { return .missing }
+        do {
+            let disk = try files.read(url)
+            // Without a known base, an existing file was not written by us.
+            guard let base = baseRevision else { return .changed(disk) }
+            return Revision.of(disk) == base ? .same : .changed(disk)
+        } catch {
+            return .unreadable(error.localizedDescription)
+        }
     }
 
     /// Has the file changed on disk since the last read?
     public func externalChange() -> String? {
-        guard let url, let disk = try? files.read(url) else { return nil }
-        return Revision.of(disk) == baseRevision ? nil : disk
+        if case .changed(let disk) = diskState() { return disk }
+        return nil
     }
 
-    /// Automatic or forced save. Checks the revision before writing.
+    /// Automatic or forced save. Checks the revision before writing and
+    /// never writes over a file another application changed.
     @discardableResult
     public func save() -> SaveOutcome {
-        guard isDirty || hasUnsavedFailure else { return .unchanged }
+        guard isDirty || hasUnsavedFailure || isInConflict else { return .unchanged }
         if let error = validate() {
             writeDraft()
             return .incomplete(error)
         }
         guard let url else { return .needsLocation }
-        if baseRevision != nil {
-            guard files.exists(url) else { return .missing }
-            if let disk = externalChange() { return .conflict(diskText: disk) }
+        switch diskState() {
+        case .same:
+            // The file is back to the version we started from.
+            isInConflict = false
+        case .changed(let disk):
+            isInConflict = true
+            writeDraft()
+            return .conflict(diskText: disk)
+        case .missing:
+            // A file we never read or wrote can be created; a file that
+            // was there is not recreated at its old address.
+            if baseRevision != nil {
+                writeDraft()
+                return .missing
+            }
+        case .unreadable(let reason):
+            hasUnsavedFailure = true
+            writeDraft()
+            return .failed(reason)
         }
         return write(to: url)
     }
 
-    /// Choice of a location, or “Save a Copy” after a conflict.
+    /// Choice of a location, or “Save a Copy” after a conflict. The
+    /// reader chose this address, so the document now lives there.
     @discardableResult
     public func save(to newURL: URL) -> SaveOutcome {
-        if let error = validate() { return .incomplete(error) }
+        if let error = validate() {
+            writeDraft()
+            return .incomplete(error)
+        }
         return write(to: newURL)
     }
 
@@ -284,17 +354,43 @@ public final class EditingDocument {
         recoveredBaseRevision = nil
         isDirty = false
         hasUnsavedFailure = false
+        isInConflict = false
         drafts?.discard(draftID)
+        draftError = nil
         return .saved
     }
 
-    /// “Keep Draft”: the external file is accepted as the base,
-    /// the draft will win at the next deliberate save.
-    public func keepDraft(overDiskText disk: String) {
-        savedText = disk
-        recoveredBaseRevision = nil
+    /// “Keep Draft”: nothing is decided. The draft stays, the file stays,
+    /// the base revision does not move and automatic saving stays
+    /// suspended, so the external version cannot be overwritten later
+    /// without an explicit choice.
+    public func keepDraft() {
+        isInConflict = true
         isDirty = true
         writeDraft()
+    }
+
+    /// Explicit decision to replace the file with the draft, after the
+    /// reader saw `seen`. If the file changed again since, nothing is
+    /// written and the new version is reported.
+    @discardableResult
+    public func overwriteDisk(replacing seen: String) -> SaveOutcome {
+        if let error = validate() {
+            writeDraft()
+            return .incomplete(error)
+        }
+        guard let url else { return .needsLocation }
+        guard files.exists(url) else { return .missing }
+        let disk: String
+        do { disk = try files.read(url) } catch {
+            hasUnsavedFailure = true
+            return .failed(error.localizedDescription)
+        }
+        guard Revision.of(disk) == Revision.of(seen) else {
+            isInConflict = true
+            return .conflict(diskText: disk)
+        }
+        return write(to: url)
     }
 
     /// Reloads the version on disk and drops the draft.
@@ -306,7 +402,9 @@ public final class EditingDocument {
         recoveredBaseRevision = nil
         isDirty = false
         hasUnsavedFailure = false
+        isInConflict = false
         drafts?.discard(draftID)
+        draftError = nil
     }
 
     public func discardDraft() { drafts?.discard(draftID) }

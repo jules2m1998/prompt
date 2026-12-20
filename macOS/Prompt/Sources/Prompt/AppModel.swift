@@ -46,6 +46,8 @@ final class AppModel: ObservableObject {
     var endSession: () -> Void = {}
     var revealSession: () -> Void = {}
     var showSettings: () -> Void = {}
+    /// The reader hid everything private. Nothing may open by itself.
+    var isConcealed: () -> Bool = { false }
 
     static let discoveredKey = "app.didDiscover"
 
@@ -205,6 +207,17 @@ final class AppModel: ObservableObject {
     func closeEditorIfPossible() -> Bool {
         guard let editor else { return true }
         editor.flush()
+        if editor.holdsUnprotectedChanges {
+            // Neither the file nor the draft could be written: closing
+            // would lose the text. Keep the editor open unless told otherwise.
+            let alert = NSAlert()
+            alert.messageText = L("Unsaved changes")
+            alert.informativeText = L("Neither the file nor the recovery draft could be written. Closing now would lose your changes.")
+            alert.alertStyle = .critical
+            alert.addButton(withTitle: L("Keep Editing"))
+            alert.addButton(withTitle: L("Close Anyway"))
+            if alert.runModal() == .alertFirstButtonReturn { return false }
+        }
         self.editor = nil
         route = .library
         refreshLibrary()
@@ -245,6 +258,8 @@ final class AppModel: ObservableObject {
         var setup = requested
         Task { @MainActor in
             let (capability, locale) = await VoiceSupport.capability()
+            // Hidden while the check ran: keep the set-up, show nothing.
+            if self.isConcealed() { self.setup = setup; return }
             guard capability == .ready, let locale else {
                 self.voiceUnavailable(capability.explanation, setup: setup, settingsPane: nil)
                 return
@@ -252,6 +267,7 @@ final class AppModel: ObservableObject {
             var status = VoiceSupport.microphoneStatus
             if status == .notDetermined {
                 status = await VoiceSupport.requestMicrophone() ? .authorized : .denied
+                if self.isConcealed() { self.setup = setup; return }
             }
             guard status == .authorized else {
                 // Refusal already known: explain, do not ask again.
@@ -378,8 +394,13 @@ final class EditorModel: ObservableObject {
         self.app = app
         document = editing.document
         selectedID = editing.document.sections.first?.id ?? ""
-        status = editing.isDirty ? (editing.url == nil ? .draft : .pending) : (editing.url == nil ? .draft : .saved)
-        if editing.isDirty, editing.url != nil { scheduleAutosave() }
+        if editing.isInConflict {
+            // A recovered draft whose file changed meanwhile: wait for a decision.
+            status = .conflict
+        } else {
+            status = editing.isDirty ? (editing.url == nil ? .draft : .pending) : (editing.url == nil ? .draft : .saved)
+            if editing.isDirty, editing.url != nil { scheduleAutosave() }
+        }
     }
 
     var selectedIndex: Int? { document.sections.firstIndex { $0.id == selectedID } }
@@ -415,7 +436,17 @@ final class EditorModel: ObservableObject {
     private func commit(_ new: NotesDocument) {
         document = new
         editing.update(new)
-        status = editing.url == nil ? .draft : .pending
+        if let reason = editing.draftError {
+            // Neither the file nor the draft holds this change yet.
+            status = .failed(reason)
+        } else if editing.isInConflict {
+            // The change goes to the draft only. Saving waits for a decision.
+            status = .conflict
+            autosave?.cancel()
+            return
+        } else {
+            status = editing.url == nil ? .draft : .pending
+        }
         scheduleAutosave()
     }
 
@@ -464,6 +495,11 @@ final class EditorModel: ObservableObject {
     func flush() {
         autosave?.cancel()
         save(interactive: false)
+    }
+
+    /// True when the changes are neither in the file nor in a draft.
+    var holdsUnprotectedChanges: Bool {
+        (editing.isDirty || editing.hasUnsavedFailure) && editing.draftError != nil
     }
 
     func save(interactive: Bool) {
@@ -535,8 +571,10 @@ final class EditorModel: ObservableObject {
         case .alertFirstButtonReturn: chooseLocation()
         case .alertSecondButtonReturn: comparison = (editing.currentText, disk)
         default:
-            editing.keepDraft(overDiskText: disk)
-            status = .pending
+            // Nothing is decided: the draft and the file both stay as they
+            // are, and automatic saving stays suspended.
+            editing.keepDraft()
+            status = .conflict
         }
     }
 
@@ -544,8 +582,9 @@ final class EditorModel: ObservableObject {
     func overwriteAfterComparison() {
         guard let disk = comparison?.disk else { return }
         comparison = nil
-        editing.keepDraft(overDiskText: disk)
-        handle(editing.save(), interactive: true)
+        // Only the version that was shown is replaced. If the file changed
+        // again meanwhile, the conflict comes back with the new version.
+        handle(editing.overwriteDisk(replacing: disk), interactive: true)
     }
 
     /// After comparing, take the version on disk.

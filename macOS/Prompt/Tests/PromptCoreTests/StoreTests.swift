@@ -71,19 +71,151 @@ import Testing
         #expect(files.files[file] == external)
     }
 
-    @Test func keepTheDraftAfterAConflict() throws {
+    /// Conflict set up for the tests below: an edit here, another one outside.
+    func conflict() throws -> (MemoryFileAccess, DraftStore, EditingDocument, external: String) {
         let (files, drafts, sample) = try setup()
         let editing = try EditingDocument.open(file, files: files, drafts: drafts)
         var doc = editing.document
         doc.title = "Mon entretien"
         editing.update(doc)
-        let external = sample + "\n"
+        let external = sample.replacingOccurrences(of: "cinq ans", with: "six ans")
         files.files[file] = external
-        guard case .conflict(let disk) = editing.save() else { Issue.record("attendu conflit"); return }
-        editing.keepDraft(overDiskText: disk)
+        return (files, drafts, editing, external)
+    }
+
+    @Test func keepingTheDraftNeverLetsALaterSaveOverwriteTheFile() throws {
+        let (files, _, editing, external) = try conflict()
+        guard case .conflict = editing.save() else { Issue.record("expected a conflict"); return }
+        let base = editing.baseRevision
+        editing.keepDraft()
+        #expect(editing.isInConflict)
+        #expect(editing.baseRevision == base, "The external version is not taken as the new base")
         #expect(files.files[file] == external, "Keeping the draft writes nothing")
-        #expect(editing.save() == .saved)
+        // Automatic saves that follow, with or without further typing.
+        #expect(editing.save() == .conflict(diskText: external))
+        var doc = editing.document
+        doc.sections[0].name = "Qui je suis"
+        editing.update(doc)
+        #expect(editing.save() == .conflict(diskText: external))
+        #expect(files.files[file] == external, "No overwrite without an explicit decision")
+    }
+
+    @Test func theKeptDraftSurvivesClosingAndRestarting() throws {
+        let (files, drafts, editing, external) = try conflict()
+        _ = editing.save()
+        editing.keepDraft()
+        // Restart: only what is on disk remains.
+        let draft = try #require(DraftStore(directory: drafts.directory, files: files).all().first)
+        #expect(draft.document.title == "Mon entretien")
+        let recovered = EditingDocument.recover(draft, files: files, drafts: drafts)
+        #expect(recovered.isInConflict, "The conflict is still there after a restart")
+        #expect(recovered.save() == .conflict(diskText: external))
+        #expect(files.files[file] == external)
+        #expect(drafts.all().count == 1, "The draft is still there")
+    }
+
+    @Test func replacingTheFileIsAnExplicitDecisionOnTheVersionSeen() throws {
+        let (files, drafts, editing, external) = try conflict()
+        _ = editing.save()
+        // The file changes again while the reader compares.
+        let later = external + "\n"
+        files.files[file] = later
+        #expect(editing.overwriteDisk(replacing: external) == .conflict(diskText: later))
+        #expect(files.files[file] == later, "A version the reader has not seen is not replaced")
+        #expect(editing.overwriteDisk(replacing: later) == .saved)
         #expect(files.files[file]?.hasPrefix("# Mon entretien") == true)
+        #expect(!editing.isInConflict && !editing.isDirty)
+        #expect(drafts.all().isEmpty)
+        // Back to normal: later changes save by themselves.
+        var doc = editing.document
+        doc.title = "Encore"
+        editing.update(doc)
+        #expect(editing.save() == .saved)
+    }
+
+    @Test func takingTheFileVersionEndsTheConflict() throws {
+        let (files, drafts, editing, external) = try conflict()
+        _ = editing.save()
+        try editing.reloadFromDisk()
+        #expect(!editing.isInConflict && !editing.isDirty)
+        #expect(NotesFormat.format(editing.document) == external)
+        #expect(drafts.all().isEmpty)
+        #expect(files.files[file] == external)
+    }
+
+    @Test func aCopyKeepsBothVersions() throws {
+        let (files, _, editing, external) = try conflict()
+        _ = editing.save()
+        editing.keepDraft()
+        let copy = dir.appendingPathComponent("copie.prompt.md")
+        #expect(editing.save(to: copy) == .saved)
+        #expect(files.files[file] == external)
+        #expect(files.files[copy]?.hasPrefix("# Mon entretien") == true)
+        #expect(!editing.isInConflict)
+        #expect(editing.url == copy)
+    }
+
+    @Test func aConflictEndsWhenTheFileReturnsToTheBaseVersion() throws {
+        let (files, _, editing, _) = try conflict()
+        let (_, _, sample) = try setup()
+        _ = editing.save()
+        files.files[file] = sample
+        #expect(editing.save() == .saved)
+        #expect(!editing.isInConflict)
+    }
+
+    @Test func anUnreadableFileIsNotTakenForAnUnchangedOne() throws {
+        let (files, drafts, editing, external) = try conflict()
+        files.failReads = true
+        files.failureFilter = "notes.prompt.md"
+        guard case .failed = editing.save() else { Issue.record("expected a failure"); return }
+        #expect(files.files[file] == external, "Nothing is written over a file that could not be checked")
+        #expect(drafts.all().count == 1)
+        guard case .failed = editing.overwriteDisk(replacing: external) else { Issue.record("expected a failure"); return }
+        #expect(files.files[file] == external)
+        files.failReads = false
+        #expect(editing.save() == .conflict(diskText: external))
+    }
+
+    @Test func aDraftThatCannotBeWrittenIsReported() throws {
+        let (files, drafts, _) = try setup()
+        let editing = try EditingDocument.open(file, files: files, drafts: drafts)
+        files.failWrites = true
+        files.failureFilter = "Drafts"
+        var doc = editing.document
+        doc.title = "Autre"
+        editing.update(doc)
+        #expect(editing.draftError != nil)
+        files.failWrites = false
+        doc.title = "Encore autre"
+        editing.update(doc)
+        #expect(editing.draftError == nil)
+        #expect(drafts.all().first?.document.title == "Encore autre")
+    }
+
+    @Test func aRecoveredDraftWithAnIntactFileSavesNormally() throws {
+        let (files, drafts, _) = try setup()
+        let editing = try EditingDocument.open(file, files: files, drafts: drafts)
+        var doc = editing.document
+        doc.title = "Repris"
+        editing.update(doc)
+        let draft = try #require(drafts.all().first)
+        let recovered = EditingDocument.recover(draft, files: files, drafts: drafts)
+        #expect(!recovered.isInConflict)
+        #expect(recovered.save() == .saved)
+        #expect(files.files[file]?.hasPrefix("# Repris") == true)
+        #expect(drafts.all().isEmpty)
+    }
+
+    @Test func aFileWithNoKnownBaseIsNeverOverwritten() throws {
+        let (files, drafts, sample) = try setup()
+        // A draft that names a file but lost its base revision.
+        let document = try NotesFormat.parse(sample.replacingOccurrences(of: "cinq ans", with: "sept ans"))
+        let draft = RecoveryDraft(id: UUID(), sourcePath: file.path, baseRevision: nil, document: document, updatedAt: Date())
+        let recovered = EditingDocument.recover(draft, files: files, drafts: drafts)
+        #expect(recovered.isInConflict)
+        #expect(recovered.save() == .conflict(diskText: sample))
+        #expect(files.files[file] == sample)
     }
 
     @Test func writeFailureAndRecovery() throws {
