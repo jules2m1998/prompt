@@ -1,148 +1,87 @@
 # Prompt
 
-**A teleprompter for macOS that sits under your camera and follows your voice.**
+**A voice-following teleprompter for Mac. Keep your eyes near the camera as you speak.**
 
-You write what you want to say. Prompt shows it in a small black panel that unfolds from the notch, right where your eyes meet the camera, and moves the text forward as you speak. Everything runs on your Mac: no account, no server, no audio leaves the machine.
+A speaker at a lectern can look out at the crowd while reading a speech. A news anchor can look into the lens while reading the evening bulletin. Prompt brings the same idea to your Mac by placing your script just below the camera.
 
-![The reader panel under the camera](docs/images/reader.png)
+![Animated demo of Prompt opening beneath the camera and advancing through a library opening address. Spoken words fade to grey, a one-second pause holds the text, and “for free” appears in amber.](docs/images/prompt.gif)
 
-> **Status: work in progress.** Prompt builds and runs from source on one development Mac. It is not signed for distribution, not notarised and not published. What has and has not been tested is tracked, result by result, in the [status file](macOS/Prompt/STATUS.md).
+[Watch the 15-second animation in MP4](docs/images/prompt.mp4) · [Try the opening address](docs/examples/opening.prompt.md) · [Build on macOS](#build-on-macos)
 
-## What it does
+## From rehearsal to the first take
 
-| | |
-|---|---|
-| **Reads next to the camera** | A floating panel anchored to the top of the screen. It never takes keyboard focus from your call or your slides. |
-| **Follows your voice** | On-device speech recognition matches what you say against your notes, word by word. Skip a sentence and it catches up; go off-script and it waits. |
-| **Three ways to read** | Manual (arrow keys, scroll wheel, click a word), automatic at a pace you set, or voice following. |
-| **Chains sections** | Notes are split into sections. When one ends, the next begins, in the order of your document. |
-| **Speaking cues** | Mark a breath, a stage direction ("smile", "look up") or a word to stress. Cues are shown, never counted as spoken words. |
-| **Hides in one keystroke** | ⌃⌥⌘H hides every private surface and pauses. Reveal, and you are back on the same word. |
-| **Plain text files** | Notes are `.prompt.md` files, readable in any editor. Prompt autosaves, keeps recovery drafts, and never silently overwrites a change made elsewhere. |
-| **English and French** | The interface language is a setting. The spoken language is a separate choice among those macOS can transcribe on device. |
+Use Prompt to rehearse a keynote, record a lesson, deliver a public address or present a live update.
 
-## How it looks
+1. **Write for the ear.** Paste your script or open a notes file. In the visual editor, select the words you want to stress, add a breath or leave yourself a quiet reminder to look up.
+2. **Choose your pace.** Under **Set up the session**, choose **Manual** to move with the arrow keys or scroll wheel, **Automatic** to set a reading speed, or **Voice follow** to advance as you speak.
+3. **Start Session**. The panel opens at the top of the screen. Words you have passed turn grey. The next words stay white, and emphasis appears in amber. Click a word to pick up from there.
 
-| Library | Editor |
-|---|---|
-| ![Library](docs/images/library.png) | ![Editor](docs/images/editor.png) |
+The animation above illustrates the reader with a prepared speech. It uses simulated timing and contains no recorded speech.
 
-![Settings, with a live preview](docs/images/settings.png)
+## Try a short speech
 
-## Privacy
+Save the [sample script](docs/examples/opening.prompt.md) as a plain text file ending in `.prompt.md` and open it in Prompt. You can also paste the spoken lines into the editor and add the cues visually.
 
-Prompt is local by construction:
+```markdown
+# A library for everyone
 
-- **No network code.** There is no account, server, analytics or API key anywhere in the application.
-- **Speech stays on the Mac.** Transcription uses Apple's on-device `SpeechAnalyzer`. The microphone is opened only while you read in voice mode, and released when you pause, hide or end.
-- **Nothing about a call is written to disk.** Only your documents, drafts, library and settings are stored.
+## Opening {#opening}
+Good morning, everyone. [[pause:1]] Today we open the doors of our new library.
+Every child in this town can now walk in, pick a book and take it home <mark>for free</mark>.
 
-One honest limit: **Prompt does not make itself invisible when you share your whole screen.** Share a single window or tab instead, and check from a second device. The details are in [Full-screen sharing](docs/Full-screen-sharing.md).
+## Thanks {#thanks}
+[[jeu:Look up]] To the neighbours who spent their Saturdays building shelves, and the children who chose the first books, **thank you**.
+```
 
-## Build and run
+In automatic mode, the greeting leaves a second for the room to settle. In voice mode, you set the pace. The direction *Look up* is a cue you can see and skip as you speak. See the [notes format](docs/Format.md) for the full syntax.
 
-Requirements: a Mac with macOS 14 or later and Xcode. Voice following needs a macOS version that provides `SpeechAnalyzer`. Development and testing so far: Apple M4, macOS 27.2, Xcode 27.
+## Privacy and screen sharing
+
+Prompt runs locally without an account, analytics or a cloud transcription service. Voice following uses Apple's on-device speech recognition. Choose your spoken language and allow microphone access when prompted. Manual and automatic reading work without a microphone.
+
+**Sharing your entire desktop can expose your script.** Choose the presentation window or tab in your meeting app and verify the view on a second device. The default shortcut **⌃⌥⌘H** hides the reader and keeps your place. See [screen sharing on macOS](docs/Full-screen-sharing.md).
+
+## Build on macOS
+
+Prompt is available as a source build. The local build uses an ad hoc signature. There is no signed, notarised public release yet.
+
+Use macOS 14 or later and Xcode with Swift 6 support. Voice following also requires a system with `SpeechAnalyzer` and the appropriate language resources. Check the [native status report](macOS/Prompt/STATUS.md) for tested configurations, language coverage and outstanding device checks.
 
 ```sh
-git clone <this repository>
-cd prompter/macOS/Prompt
-
-scripts/build-app.sh release      # builds build/Prompt.app, ad hoc signed
+git clone https://github.com/jules2m1998/prompt.git
+cd prompt/macOS/Prompt
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+scripts/build-app.sh release
 open build/Prompt.app
 ```
 
-On first launch, click the example to open the reader. To try voice following: open a document, choose **Set Up**, pick **Voice**, choose the language you will speak, and allow the microphone when macOS asks.
+## Development
 
-### Tests
-
-```sh
-cd macOS/Prompt
-export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-swift test                                   # 48 tests of the core
-swift test --filter AlignmentTests           # one suite
-```
-
-The application also carries scripted on-device checks that print `key=value` lines and render the views to PNG files without capturing the screen:
+The [core tests](macOS/Prompt/Tests/PromptCoreTests) cover note parsing, reading position, alignment and document storage. For native UI diagnostics, use a separate directory for the sample data and rendered views.
 
 ```sh
-PROMPT_SUPPORT_DIR=/tmp/prompt-diag PROMPT_SNAPSHOT_DIR=/tmp/prompt-diag \
+# From macOS/Prompt after building the app
+demo_dir=$(mktemp -d)
+PROMPT_SUPPORT_DIR="$demo_dir" PROMPT_SNAPSHOT_DIR="$demo_dir" \
   build/Prompt.app/Contents/MacOS/Prompt --diagnostic lot1
 ```
 
-The full list of diagnostics is in the [status file](macOS/Prompt/STATUS.md#configuration-and-commands).
 
-## The notes format
+Run the native tests from `macOS/Prompt` with the Xcode toolchain selected.
 
-A document is a title and a list of sections. Each section has a name, optional questions it answers, an optional one-line preview, and the text to say.
-
-```markdown
-# Job interview
-
-## Introduction {#introduction}
-? Can you introduce yourself?
-I have been a **full-stack developer** for <mark>five years</mark>. [[pause:1]]
-I enjoy working with product teams, from the first sketch to the launch.
-
-## Key project {#project}
-? Which project are you most proud of?
-= Mobile redesign with three developers
-I led a team of three developers through the redesign of our mobile application.
+```sh
+swift test
+swift test --filter AlignmentTests
 ```
 
-You never have to type this syntax: the editor is visual. The complete grammar is in [Format](docs/Format.md).
+The [Swift package](macOS/Prompt) separates the reading engine in [PromptCore](macOS/Prompt/Sources/PromptCore) from the [SwiftUI and AppKit interface](macOS/Prompt/Sources/Prompt). The session owns the reading position. Pausing or moving manually invalidates pending speech matches so an old result cannot move you back.
 
-## How it is built
+| Guide | Contents |
+| --- | --- |
+| [Product and design](docs/Product.md) | First launch, the editor, reading modes and visual identity |
+| [Mac integration](docs/Mac-integration.md) | Windows, shortcuts, autosave and recovery |
+| [Architecture and delivery](docs/Delivery.md) | Components and acceptance criteria |
+| [Validation](docs/Validation.md) | Device checks and screen sharing |
+| [Implementation status](macOS/Prompt/STATUS.md) | Build instructions, diagnostics, limitations and deferred experiments |
 
-A Swift package with no Xcode project, in [`macOS/Prompt`](macOS/Prompt).
-
-```
-macOS/Prompt
-├── Sources/PromptCore      Foundation only. No views, injectable clock, fully testable.
-│   ├── Format.swift            Parser and writer of the notes format
-│   ├── ReadingSession.swift    The cursor: section, word, mode, pause
-│   ├── Alignment.swift         Matching heard words to written words
-│   ├── AutoReader.swift        Automatic reading at a pace, with pauses
-│   ├── DocumentStore.swift     Files, drafts, conflicts, library
-│   ├── Settings.swift          Reader settings and their bounds
-│   └── Suggestions.swift       Conversation window and passage search (inactive)
-├── Sources/Prompt          AppKit and SwiftUI.
-│   ├── PrompterPanel.swift     The floating panel, its controls and animations
-│   ├── SessionController.swift Wires a session to the panel, shortcuts and sources
-│   ├── VoiceTranscription.swift On-device speech recognition
-│   ├── LibraryView / EditorView / SettingsView / WelcomeView
-│   └── Diagnostic.swift        Scripted on-device checks
-└── Tests/PromptCoreTests   Swift Testing
-```
-
-Three rules hold the design together:
-
-1. **Only the reading session moves the cursor.** Voice, automatic reading and clicks all go through it. It reads a frozen copy of the document.
-2. **Every asynchronous result carries a stamp** (session, revision, request). A manual gesture, a pause or a hide invalidates whatever was in flight, so a late result can never undo what you just did.
-3. **Failure falls back to manual reading.** If the microphone or transcription goes away, the word you were on stays where it is.
-
-## What is not there yet
-
-- **Suggestions during a call** — glancing at an answer from your notes when someone asks a question. The code exists, but the on-device language model did not abstain reliably in trials, so the feature is switched off and postponed until after V1. See the [trial](docs/Model-trial.md) and its [results](macOS/Prompt/STATUS.md#lot-5--suggestions).
-- **Distribution** — no Developer ID signature, notarisation or sandbox.
-- **Languages written without spaces** are not handled by voice following, and the list of ignored filler words is French only for now.
-- Several behaviours are verified by scripted trials but not yet by hand (full-screen overlays, Stage Manager, real sleep and wake). The [status file](macOS/Prompt/STATUS.md) lists each one.
-
-## Repository map
-
-| Path | What it is |
-|---|---|
-| [`macOS/Prompt`](macOS/Prompt) | The native application |
-| [`docs`](docs) | Product, Mac integration, delivery plan, format, validation |
-| [`docs/history`](docs/history) | The original design notes, in French, version by version |
-| [`prototype`](prototype) | The web mock-up used as the visual and behavioural reference (French interface). Open `prototype/index.html` in a browser. It proves nothing about the native application |
-| [`tests`](tests) | Node tests of the mock-up's logic, and the fictitious conversation corpus |
-| [`identite`](identite) | Icon sources. The retained icon is `identite/Prompt/Prompt.icon` |
-
-## Documentation
-
-- [Product and design](docs/Product.md) — what Prompt is for, the main journey, settings, identity, and the decisions taken since the design file.
-- [Mac integration](docs/Mac-integration.md) — windows, screens, shortcuts, saving, and what happens when something goes wrong.
-- [Architecture and delivery](docs/Delivery.md) — components, the six lots and their acceptance criteria.
-- [Notes format](docs/Format.md) — the grammar of `.prompt.md` files.
-- [Validation plan](docs/Validation.md) and [full-screen sharing](docs/Full-screen-sharing.md) — what still has to be measured on real devices.
-- [Status](macOS/Prompt/STATUS.md) — what is done, what was tested and how, what is not.
+The [web prototype](prototype) and [design history](docs/history) document earlier ideas. Some experimental features shown there are disabled in the native app.

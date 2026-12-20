@@ -1,20 +1,18 @@
 # The Prompt notes format
 
-A Prompt document is a plain text file that you can write and reread in any editor. Native extension: `.prompt.md` ([example](../macOS/Prompt/Sources/Prompt/Resources/interview.prompt.md)). Older `.prompter.md` files are accepted without renaming; the grammar is the same. The format is a small subset of Markdown and does not claim to render all of it.
+A Prompt document is a plain text file that you can write and reread in any editor. Native extension: `.prompt.md` ([example](examples/opening.prompt.md)). Older `.prompter.md` files are accepted without renaming; the grammar is the same. The format is a small subset of Markdown and does not claim to render all of it.
 
 ## Minimal example
 
 ```markdown
-# Interview
+# A library for everyone
 
-## Setback {#incident}
-? How did you handle a setback?
-? Tell me about a delay.
-= Supplier delay, priority to the main journey
+## Opening {#opening}
+Good morning, everyone. [[pause:1]] Today we open the doors of our new library.
+Every child in this town can now walk in, pick a book and take it home <mark>for free</mark>.
 
-Two weeks before launch, our supplier announced a delay.
-
-I proposed shipping the main journey first, then the secondary features.
+## Thanks {#thanks}
+[[jeu:Look up]] To the neighbours who spent their Saturdays building shelves, and the children who chose the first books, **thank you**.
 ```
 
 ## Grammar and validation
@@ -46,11 +44,11 @@ The syntax matters only for files edited outside the application; inside, the ed
 
 ## Speaking cues
 
-Inside the body of an answer:
+Inside the spoken text of a section, the editor supports three kinds of cue.
 
 - `[[pause:0.5]]`, `[[pause:1]]` or `[[pause:2]]` for seconds of breathing.
-- `[[jeu:Smile]]` for a stage direction of 1 to 32 UTF-16 units, with no closing bracket and no line break. The keyword `jeu` is part of the file format and is the same in every language.
-- `<mark>five years</mark>` for spoken emphasis. The content is still spoken.
+- `[[jeu:Look up]]` for a stage direction of 1 to 32 UTF-16 units, with no closing bracket and no line break. The keyword `jeu` is part of the file format and is the same in every language.
+- `<mark>for free</mark>` for spoken emphasis. The content is still spoken.
 
 Cues sit before the word they apply to or at the end of the text. The space between two words is preserved. Literal opening brackets are escaped on export. Cues are never part of the spoken words, so they do not shift the reading position.
 
