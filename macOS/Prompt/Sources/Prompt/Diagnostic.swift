@@ -61,6 +61,7 @@ enum Diagnostic {
             withExtendedLifetime(blocker) { finish(app) }
         case "spring": spring(app)
         case "privacy": privacy(app)
+        case "idle": idle(app)
         case "indicators":
             // Stays open until its window is closed.
             let host = NSHostingView(rootView: VoiceIndicatorGallery())
@@ -173,11 +174,17 @@ enum Diagnostic {
                     second.insertText("Merci.", replacementRange: NSRange(location: 0, length: 0))
                     editor.updateSelected { $0.name = "Fin" }
                     let before = editor.document.sections.map(\.id)
+                    // A scripted run has no user events, so the undo manager
+                    // never closes its per-event group. The move gets its
+                    // own nested group to undo and redo it alone.
+                    let undo = app.mainWindow?.undoManager
+                    undo?.beginUndoGrouping()
                     editor.moveSelected(by: -1)
+                    undo?.endUndoGrouping()
                     log("order.after.move", editor.document.sections.map(\.id).joined(separator: ","))
-                    app.mainWindow?.undoManager?.undo()
+                    undo?.undoNestedGroup()
                     log("move.undone", editor.document.sections.map(\.id) == before)
-                    app.mainWindow?.undoManager?.redo()
+                    editor.moveSelected(by: -1)
                     log("incomplete.before.save", editor.editing.validate()?.localizedDescription ?? "valid")
                     log("save", "\(editor.editing.save(to: target))")
                     log("draft.removed", model.drafts.all().isEmpty)
@@ -223,6 +230,71 @@ enum Diagnostic {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /// Processor time of this process, user and system, in seconds.
+    private static func processorTime() -> Double {
+        var usage = rusage()
+        getrusage(RUSAGE_SELF, &usage)
+        func seconds(_ t: timeval) -> Double { Double(t.tv_sec) + Double(t.tv_usec) / 1_000_000 }
+        return seconds(usage.ru_utime) + seconds(usage.ru_stime)
+    }
+
+    /// Share of one core used over `duration` seconds of doing nothing.
+    private static func measure(_ name: String, duration: TimeInterval = 4, then next: @escaping () -> Void) {
+        // Let the opening animations finish first.
+        after(1.5) {
+            let start = processorTime()
+            after(duration) {
+                log("cpu." + name, String(format: "%.2f%%", (processorTime() - start) / duration * 100))
+                next()
+            }
+        }
+    }
+
+    /// Processor use at rest and objects left behind by ended sessions.
+    static func idle(_ app: AppDelegate) {
+        guard supportDirectory != nil else { log("error", "PROMPT_SUPPORT_DIR required"); exit(2) }
+        guard let sample = AppResources.trialText.flatMap({ try? NotesFormat.parse($0) }) else { exit(1) }
+        app.showMainWindow()
+        measure("library") {
+            app.startSession(SessionSetup(document: sample, sourceURL: nil, mode: .automatic))
+            guard let controller = app.sessionController else { exit(1) }
+            measure("session.paused") {
+                controller.toggleHidden()
+                measure("session.hidden") { measure("session.hidden.later") {
+                    controller.toggleHidden()
+                    controller.end()
+                    // Sessions started and ended in a row must all go away.
+                    final class Watch { weak var controller: SessionController?; weak var session: ReadingSession? }
+                    var watches: [Watch] = []
+                    for _ in 0..<20 {
+                        let voice = SimulatedTranscription()
+                        simulatedVoice = voice
+                        app.startSession(SessionSetup(document: sample, sourceURL: nil, mode: .voice))
+                        guard let controller = app.sessionController else { exit(1) }
+                        let watch = Watch()
+                        watch.controller = controller
+                        watch.session = controller.session
+                        watches.append(watch)
+                        controller.session.play()
+                        voice.level(0.5)
+                        controller.toggleHidden()
+                        controller.toggleHidden()
+                        controller.end()
+                        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+                    }
+                    simulatedVoice = nil
+                    after(8) {
+                        log("sessions.started", watches.count)
+                        log("controllers.left", watches.filter { $0.controller != nil }.count)
+                        log("sessions.left", watches.filter { $0.session != nil }.count)
+                        log("status.items.left", NSApp.windows.filter { $0.className.contains("StatusBar") }.count)
+                        measure("after.sessions") { exit(0) }
+                    }
+                } }
             }
         }
     }
@@ -298,6 +370,17 @@ enum Diagnostic {
                         after(0.3) {
                             log("sleep.windows.left", visible().isEmpty ? "none" : visible().joined(separator: ","))
                             log("sleep.source.stopped", !voice.isRunning)
+                            // ⌘H hides the application: reading and listening stop too.
+                            controller.toggleHidden()
+                            log("after.sleep.restored.panel", controller.panelIsVisible && session.isPaused && !voice.isRunning)
+                            session.play()
+                            log("before.app.hide.listening", voice.isRunning)
+                            // The real ⌘H does not take effect in a scripted run;
+                            // the notification it sends is simulated instead.
+                            NotificationCenter.default.post(name: NSApplication.didHideNotification, object: NSApp)
+                            log("app.hide.paused", session.isPaused)
+                            log("app.hide.source.stopped", !voice.isRunning)
+                            log("app.hide.windows.left", visible().isEmpty ? "none" : visible().joined(separator: ","))
                             // Ending while hidden brings nothing back.
                             controller.end()
                             after(0.5) {

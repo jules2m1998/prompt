@@ -445,7 +445,7 @@ struct PrompterView: View {
                 Button { model.actions.togglePlay() } label: {
                     PlayButtonLabel(look: PrompterMetrics.playLook, isPaused: model.isPaused)
                 }
-                .buttonStyle(PlayButtonStyle())
+                .buttonStyle(PlayButtonStyle(reduceMotion: model.reduceMotion))
                 .accessibilityLabel(model.isPaused ? L("Reading") : L("Pause"))
                 .disabled(model.atSectionEnd && model.isPaused)
                 iconButton("chevron.right", L("Next word")) { model.actions.step(1) }
@@ -535,7 +535,7 @@ struct PrompterView: View {
                 model.actions.endResize(CGSize(width: 0, height: value.velocity.height))
             })
             .overlay(alignment: .trailing) { resizeBadge("arrow.up.and.down", shown: hoveredHandle == 0).offset(x: -8) }
-            .animation(.snappy(duration: 0.15), value: hoveredHandle)
+            .animation(model.reduceMotion ? nil : .snappy(duration: 0.15), value: hoveredHandle)
             .accessibilityHidden(true)
             .help(L("Drag to change the number of lines"))
     }
@@ -562,7 +562,7 @@ struct PrompterView: View {
             .overlay(alignment: sign < 0 ? .leading : .trailing) {
                 resizeBadge("arrow.left.and.right", shown: hoveredHandle == id).offset(x: sign < 0 ? 16 : -16)
             }
-            .animation(.snappy(duration: 0.15), value: hoveredHandle)
+            .animation(model.reduceMotion ? nil : .snappy(duration: 0.15), value: hoveredHandle)
             .accessibilityHidden(true)
     }
 
@@ -651,12 +651,13 @@ struct PlayButtonLabel: View {
 }
 
 struct PlayButtonStyle: ButtonStyle {
+    var reduceMotion = false
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.92 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.92 : 1)
             .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
-            .animation(.snappy(duration: 0.12), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.12), value: configuration.isPressed)
             .handCursor()
     }
 }

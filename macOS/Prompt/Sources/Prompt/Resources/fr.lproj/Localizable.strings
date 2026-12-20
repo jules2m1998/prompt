@@ -16,7 +16,7 @@
 "Open…" = "Ouvrir…";
 "Save" = "Enregistrer";
 "Close Window" = "Fermer la fenêtre";
-"Edit" = "Édition";
+"Edit|menu" = "Édition";
 "Undo" = "Annuler";
 "Redo" = "Rétablir";
 "Cut" = "Couper";
@@ -194,7 +194,6 @@
 "Place Near the Camera" = "Placer près de la caméra";
 "Section" = "Section";
 "Previous word" = "Mot précédent";
-"Pause" = "Pause";
 "Next word" = "Mot suivant";
 "lines" = "lignes";
 "line" = "ligne";
@@ -274,3 +273,4 @@
 "Neither the file nor the recovery draft could be written. Closing now would lose your changes." = "Ni le fichier ni le brouillon de récupération n’ont pu être écrits. Fermer maintenant ferait perdre vos modifications.";
 "Keep Editing" = "Continuer la modification";
 "Close Anyway" = "Fermer quand même";
+"Cancel" = "Annuler";

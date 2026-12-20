@@ -95,6 +95,23 @@ import Testing
         #expect(!library.isShown)
     }
 
+    @Test func aPrompterHiddenBySleepComesBackWithTheRest() throws {
+        let document = try NotesFormat.parse(try fixture("entretien.prompt.md"))
+        let session = ReadingSession(document: document, mode: .automatic)
+        let screen = Screen()
+        let prompter = Prompter(session), library = Surface("library")
+        screen.surfaces = [prompter, library]
+        session.seek(to: 5)
+        // Sleep or a lost screen hides the prompter directly; the shield
+        // then covers the rest and must remember the prompter too.
+        session.hide()
+        screen.shield.engage(alreadyConcealed: prompter)
+        #expect(!library.isShown)
+        #expect(screen.shield.toggle() == .restored)
+        #expect(session.panelState == .reading && session.isPaused && session.wordIndex == 5)
+        #expect(library.isShown)
+    }
+
     @Test func aSurfaceThatAppearsLaterIsCoveredToo() throws {
         let screen = Screen()
         let prompter = Surface("prompter")

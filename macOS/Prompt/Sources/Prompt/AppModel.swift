@@ -174,7 +174,7 @@ final class AppModel: ObservableObject {
         alert.informativeText = entry.path + "\n" + L("It may have been moved or renamed.")
         alert.addButton(withTitle: L("Locate…"))
         alert.addButton(withTitle: L("Remove from Library"))
-        alert.addButton(withTitle: L("Undo"))
+        alert.addButton(withTitle: L("Cancel"))
         switch alert.runModal() {
         case .alertFirstButtonReturn:
             let panel = NSOpenPanel()
@@ -286,7 +286,7 @@ final class AppModel: ObservableObject {
         alert.informativeText = explanation
         alert.addButton(withTitle: L("Read Manually"))
         if settingsPane != nil { alert.addButton(withTitle: L("Open Settings")) }
-        alert.addButton(withTitle: L("Undo"))
+        alert.addButton(withTitle: L("Cancel"))
         let response = alert.runModal()
         if response == .alertFirstButtonReturn {
             var manual = setup

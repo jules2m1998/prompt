@@ -66,12 +66,17 @@ final class PrivateSurfaces {
         return surface
     }
 
-    func all(session controller: SessionController?) -> [PrivateSurface] {
-        windows = windows.filter { $0.value.window != nil }
+    func surface(for controller: SessionController?) -> SessionSurface? {
         if controller !== sessionController {
             sessionController = controller
             session = controller.map(SessionSurface.init)
         }
+        return session
+    }
+
+    func all(session controller: SessionController?) -> [PrivateSurface] {
+        windows = windows.filter { $0.value.window != nil }
+        _ = surface(for: controller)
         var result: [PrivateSurface] = []
         if let session { result.append(session) }
         for window in NSApp.windows where !(window is PrompterPanel) && !Self.isSystemWindow(window) {

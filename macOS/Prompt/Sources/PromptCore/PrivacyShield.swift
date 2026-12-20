@@ -50,9 +50,14 @@ public final class PrivacyShield {
     }
 
     /// Hides every shown surface. Safe to repeat: what was removed earlier
-    /// stays remembered.
-    public func engage() {
+    /// stays remembered. `alreadyConcealed` names a surface that something
+    /// else just hid, such as the prompter on sleep or on a lost screen, so
+    /// that the deliberate restore brings it back with the rest.
+    public func engage(alreadyConcealed first: PrivateSurface? = nil) {
         isEngaged = true
+        if let first, !concealed.contains(where: { $0.surface === first }) {
+            concealed.insert(Weak(surface: first), at: 0)
+        }
         for surface in surfaces() where surface.isShown {
             surface.conceal()
             if !concealed.contains(where: { $0.surface === surface }) { concealed.append(Weak(surface: surface)) }

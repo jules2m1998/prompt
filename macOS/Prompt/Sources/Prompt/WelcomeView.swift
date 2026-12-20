@@ -55,7 +55,7 @@ struct WelcomeView: View {
                     .accessibilityLabel(L("Text to read"))
                 HStack {
                     Spacer()
-                    Button(L("Undo")) { pasting = false }.keyboardShortcut(.cancelAction)
+                    Button(L("Cancel")) { pasting = false }.keyboardShortcut(.cancelAction)
                     Button(L("Read")) {
                         pasting = false
                         pasteText(pasted)

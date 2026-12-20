@@ -7,6 +7,15 @@ func L(_ key: String) -> String {
     AppLanguage.strings.localizedString(forKey: key, value: key, table: nil)
 }
 
+/// A text whose translation depends on where it is used: "Edit" is a menu
+/// title in one place and an action in another. The table holds
+/// "text|context"; without an entry the plain text is translated.
+func L(_ key: String, context: String) -> String {
+    let qualified = key + "|" + context
+    let found = AppLanguage.strings.localizedString(forKey: qualified, value: qualified, table: nil)
+    return found == qualified ? L(key) : found
+}
+
 /// Interface language, English or French, chosen in settings.
 enum AppLanguage {
     private(set) static var code = "en"

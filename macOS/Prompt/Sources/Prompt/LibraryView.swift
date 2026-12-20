@@ -542,7 +542,7 @@ struct SessionSetupView: View {
             .padding(12).frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.promptCard, in: RoundedRectangle(cornerRadius: 12))
             HStack {
-                Button(L("Undo")) { app.setup = nil }.buttonStyle(QuietButtonStyle()).keyboardShortcut(.cancelAction)
+                Button(L("Cancel")) { app.setup = nil }.buttonStyle(QuietButtonStyle()).keyboardShortcut(.cancelAction)
                 Spacer()
                 Button {
                     app.setup = nil

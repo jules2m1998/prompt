@@ -269,7 +269,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let hidden = session.panelState == .hidden
         if hidden != sessionWasHidden {
             sessionWasHidden = hidden
-            if hidden { privacy.engage() } else { privacy.release() }
+            if hidden { privacy.engage(alreadyConcealed: surfaces.surface(for: controller)) } else { privacy.release() }
         }
         let info = SessionInfo(title: controller.documentTitle, section: session.section.name,
                                counter: session.counterText, isPaused: session.isPaused,
@@ -343,6 +343,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if item.action == #selector(toggleHidden(_:)) {
                 let restores = sessionController?.session.panelState == .hidden && !privacy.hasShownSurface
                 item.title = restores ? L("Show again, paused") : L("Hide the prompter")
+                // The combination really registered, which may be a fallback.
+                let combination = sessionController?.hotKeyCombination ?? HotKeyCombination.candidates[0]
+                item.keyEquivalent = sessionController == nil || sessionController?.hotKeyCombination != nil ? combination.key : ""
+                item.keyEquivalentModifierMask = combination.menuModifiers
             }
             return sessionController != nil
         case #selector(saveDocument(_:)):
@@ -388,7 +392,7 @@ enum MainMenu {
         item(file, L("Close Window"), #selector(NSWindow.performClose(_:)), "w", nil)
         attach(main, L("File"), file)
 
-        let edit = NSMenu(title: L("Edit"))
+        let edit = NSMenu(title: L("Edit", context: "menu"))
         item(edit, L("Undo"), Selector(("undo:")), "z", nil)
         item(edit, L("Redo"), Selector(("redo:")), "Z", nil)
         edit.addItem(.separator())
@@ -400,7 +404,7 @@ enum MainMenu {
         item(edit, L("Bold"), #selector(BodyTextView.toggleBoldStyle(_:)), "b", nil)
         item(edit, L("Italic"), #selector(BodyTextView.toggleItalicStyle(_:)), "i", nil)
         item(edit, L("Underline"), #selector(BodyTextView.toggleUnderlineStyle(_:)), "u", nil)
-        attach(main, L("Edit"), edit)
+        attach(main, L("Edit", context: "menu"), edit)
 
         let session = NSMenu(title: L("Session"))
         item(session, L("Resume reading"), #selector(AppDelegate.toggleReading(_:)), "", target)

@@ -28,20 +28,30 @@ final class GlobalHotKey {
     private var handler: EventHandlerRef?
     private let action: () -> Void
     private(set) var isRegistered = false
+    /// One identifier per registration, so a handler only answers its own key.
+    private static var nextID: UInt32 = 1
+    private let id: UInt32
 
     init(keyCode: UInt32 = UInt32(kVK_ANSI_H), modifiers: UInt32 = UInt32(controlKey | optionKey | cmdKey),
          action: @escaping () -> Void) {
         self.action = action
+        id = Self.nextID
+        Self.nextID += 1
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         let pointer = Unmanaged.passUnretained(self).toOpaque()
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, userData in
-            guard let userData else { return noErr }
+        InstallEventHandler(GetApplicationEventTarget(), { next, event, userData in
+            guard let userData else { return OSStatus(eventNotHandledErr) }
             let me = Unmanaged<GlobalHotKey>.fromOpaque(userData).takeUnretainedValue()
+            var pressed = EventHotKeyID()
+            let status = GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                                           nil, MemoryLayout<EventHotKeyID>.size, nil, &pressed)
+            // Another registration's key: let its own handler answer.
+            guard status == noErr, pressed.id == me.id else { return CallNextEventHandler(next, event) }
             DispatchQueue.main.async { me.action() }
             return noErr
         }, 1, &spec, pointer, &handler)
-        let id = EventHotKeyID(signature: OSType(0x50524D54), id: 1) // 'PRMT'
-        let status = RegisterEventHotKey(keyCode, modifiers, id, GetApplicationEventTarget(), 0, &ref)
+        let hotKeyID = EventHotKeyID(signature: OSType(0x50524D54), id: id) // 'PRMT'
+        let status = RegisterEventHotKey(keyCode, modifiers, hotKeyID, GetApplicationEventTarget(), 0, &ref)
         isRegistered = status == noErr && ref != nil
     }
 
@@ -64,7 +74,10 @@ final class SessionController: NSObject, NSMenuDelegate {
     /// Adjustments for the current session, separate from the shared settings.
     private var sessionWidth: Double
     private var sessionLines: Int
-    private var screen: NSScreen?
+    private var screen: NSScreen? { didSet { displayID = screen.flatMap(Self.displayID) } }
+    /// The display the panel is on. `NSScreen` objects are replaced when the
+    /// arrangement changes; the display identifier is what stays.
+    private var displayID: CGDirectDisplayID?
     private var statusItem: NSStatusItem?
     private var hotKey: GlobalHotKey?
     private var hovering = false
@@ -120,13 +133,26 @@ final class SessionController: NSObject, NSMenuDelegate {
         autoReader = AutoReader(session: session, scheduler: MainScheduler(), wordsPerMinute: settings.wordsPerMinute)
         super.init()
         screen = Self.defaultScreen(startingFrom: preferredScreen)
+        // Property observers do not run during initialisation.
+        displayID = screen.flatMap(Self.displayID)
         configure()
     }
 
     /// Main screen with a built-in camera if available, otherwise the starting screen.
+    static func displayID(of screen: NSScreen) -> CGDirectDisplayID? {
+        screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+    }
+
+    /// The screen object that now stands for the panel's display, if it is
+    /// still connected.
+    private func connectedScreen() -> NSScreen? {
+        guard let displayID else { return nil }
+        return NSScreen.screens.first { Self.displayID(of: $0) == displayID }
+    }
+
     static func defaultScreen(startingFrom start: NSScreen?) -> NSScreen? {
         let builtIn = NSScreen.screens.first { screen in
-            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return false }
+            guard let id = displayID(of: screen) else { return false }
             return CGDisplayIsBuiltin(id) != 0
         }
         return builtIn ?? start ?? NSScreen.main ?? NSScreen.screens.first
@@ -194,6 +220,10 @@ final class SessionController: NSObject, NSMenuDelegate {
                 self?.session.hide()
             })
         }
+        // ⌘H hides the application and this panel with it. Reading and the
+        // microphone must not carry on unseen.
+        observers.append(center.addObserver(forName: NSApplication.didHideNotification, object: nil, queue: .main) {
+            [weak self] _ in self?.session.hide() })
         observers.append(workspace.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) {
                 [weak self] _ in self?.sessionChanged() })
@@ -591,7 +621,9 @@ final class SessionController: NSObject, NSMenuDelegate {
     /// comes back when the reader starts reading again.
     func revealPaused() {
         guard session.panelState == .hidden else { return }
-        if screen == nil || !NSScreen.screens.contains(where: { $0 == screen }) {
+        if let connected = connectedScreen() {
+            screen = connected
+        } else {
             screen = Self.defaultScreen(startingFrom: nil)
         }
         session.reveal()
@@ -599,7 +631,9 @@ final class SessionController: NSObject, NSMenuDelegate {
 
     private func screensChanged() {
         guard !session.isEnded else { return }
-        if let screen, NSScreen.screens.contains(where: { $0 == screen }) {
+        if let connected = connectedScreen() {
+            // Same display, possibly a new object, resolution or position.
+            if connected !== screen { screen = connected }
             sessionChanged()
         } else {
             // The screen is gone: hide and suspend before any transfer.
@@ -673,7 +707,7 @@ final class SessionController: NSObject, NSMenuDelegate {
                 let item = NSMenuItem(title: candidate.localizedName, action: #selector(menuChooseScreen(_:)), keyEquivalent: "")
                 item.target = self
                 item.representedObject = candidate
-                item.state = candidate == screen ? .on : .off
+                item.state = Self.displayID(of: candidate) == displayID && displayID != nil ? .on : .off
                 sub.addItem(item)
             }
             screens.submenu = sub
@@ -776,5 +810,5 @@ final class SessionController: NSObject, NSMenuDelegate {
     }
     var panelIsVisible: Bool { panel.isVisible }
     var panelIsKey: Bool { panel.isKeyWindow }
-    var screenName: String { screen?.localizedName ?? "aucun" }
+    var screenName: String { screen?.localizedName ?? "none" }
 }
