@@ -1,6 +1,6 @@
 # Prompt for macOS · V1 status
 
-State on 20 December 2026, after the V1 stabilisation pass. Every result is qualified as **tested on Mac**, **tested on simulated data**, **failed** or **not tested**.
+State on 21 December 2026, after the V1 stabilisation pass and the delivery cues. Every result is qualified as **tested on Mac**, **tested on simulated data**, **failed** or **not tested**.
 
 ## Configuration and commands
 
@@ -12,7 +12,7 @@ State on 20 December 2026, after the V1 stabilisation pass. Every result is qual
 ```sh
 cd macOS/Prompt
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-swift test                         # 73 tests, 6 suites
+swift test                         # 103 tests, 7 suites
 scripts/build-app.sh release       # produces build/Prompt.app
 open build/Prompt.app
 
@@ -37,6 +37,7 @@ PROMPT_CORPUS=$PWD/../../tests/conversation-v1.json \
 | `shortcut` | The hide shortcut when ⌃⌥⌘H is already taken |
 | `privacy` | The privacy hide over every window, attempts to come back unasked, the paused return |
 | `idle` | Processor use at rest and objects left behind by twenty sessions |
+| `cues` | Breathing countdown and emphasis in the three reading modes, simulated voice levels; run once per language |
 | `screenshots` | Regenerates the images of `docs/images/` |
 
 Environment: `PROMPT_SUPPORT_DIR` (isolated data, required), `PROMPT_SNAPSHOT_DIR` (PNG snapshots of the views, rendered in process), `PROMPT_LANGUAGE` (`english`, `french`), `PROMPT_KEYS` (file of text keys to check against the French table). For the trial: `PROMPT_CORPUS`, `PROMPT_RUNS` (3 by default), `PROMPT_VARIANT` (`direct`, `check`, `steps`, `reason`), `PROMPT_TRACE`, `PROMPT_CONTEXT_ONLY`.
@@ -46,7 +47,7 @@ Environment: `PROMPT_SUPPORT_DIR` (isolated data, required), `PROMPT_SNAPSHOT_DI
 - Web mock-up, `node --test tests/{format,suivi,recherche,contexte,conversation-v1}.cjs`: 127 passed, Node 22.18. Tested on simulated data.
 - Playwright interface scenarios: not tested, Playwright is not installed in the repository.
 - `experiments/PromptCaptureLab`: absent. Results of the sharing laboratory: not tested.
-- `swift test`: 73 tests passed in 6 suites. Tested on simulated data.
+- `swift test`: 103 tests passed in 7 suites. Tested on simulated data.
 - `scripts/check-privacy.sh`: 9 checks passed (no network API, remote address, remote model, analytics, private system call, screen capture or audio written to disk; transcripts not Codable).
 
 ## Lot 1 · Reader without audio
@@ -187,6 +188,26 @@ An independent audit named two risks. Both were confirmed by reading the code, f
 | Reduced motion | Handle highlights and the play-button press animated regardless | Fixed. Not tested by eye |
 | Accessibility | Icon-only buttons carry labels. VoiceOver was not run | Read in the code. Not tested |
 
+## Delivery cues, 21 December 2026
+
+Specification: `docs/Claude-Delivery-Cues.md`. Two additions to the reader, no new setting, suggestions still off.
+
+**Breathing countdown.** `[[pause:5]]` joins 0.5, 1 and 2 seconds in the format and in the editor's "Breathe" menu. In the expanded reader, one indicator sits just left of the word counter: "Ⅱ 5,000 s" in French, "Ⅱ 5.000 s" in English, with a thin line that shrinks. The value is computed from a deadline on the monotonic clock at each refresh. The running countdown is drawn by a small AppKit view (30 refreshes a second, 10 with reduced motion and a line that does not slide); nothing else is laid out again. VoiceOver gets one label per cue, not one per frame.
+
+- Automatic reading: the pause is held first, once, then the normal word interval runs. Pausing freezes what is left and resuming uses it. Repeated syncs, redraws and pace changes do not restart it. Seeking, returning to the start, changing section, reloading, hiding and ending drop the pending callback. A pause written after the last word is now held before the next section starts (it used to be skipped).
+- Voice follow: the microphone levels already used for the listening indicator tell speech from silence (noise floor over three seconds, 60 ms to accept speech, 250 ms to accept silence). At a written pause the cue is static while the reader still speaks, counts down from the start of the silence (up to 1.5 s before the transcript arrived), ends at once when speech resumes and shows the measured silence against the target for 1.8 s, or shows zero for a second when the whole pause was held. No samples for half a second, or a room too loud, give a static cue. Silence never moves the cursor. No second audio tap, no new permission, nothing stored.
+- Manual reading: a click on the written pause at the cursor starts or restarts the countdown without moving the cursor; moving away cancels it.
+
+**Emphasis.** "Emphase" or "Emphasis" in the same place, from one word before a marked phrase to its last word. A word counts as marked when any part of it carries the accent style. A countdown comes first; when it ends before an accented phrase, emphasis shows before the first accented word is crossed. Amber in the text is unchanged.
+
+**Narrow panels.** With the notch, the indicator has the right half of the header: full form from about 580 points wide, a short form ("3,8 s", no emphasis) around 480, nothing below. It never moves the counter.
+
+- Tested on simulated data (`swift test`, 30 new tests): the four durations and their round trip, unsupported values kept as text, summed pauses, exactly five seconds once, 3.750 s left after 1.250 s and still 3.750 s after a two-second freeze, no restart on sync or pace change, stale callbacks after seek, reset, section change, hide and end, leading and final pauses, marked phrases with partial and combined styles, seeks both ways, pause before emphasis; voice: speech resuming at 3.5 s, a full 5 s silence, background noise and a click, a room too loud, audio interrupted, late transcripts.
+- Tested on Mac (`--diagnostic cues`, French and English, built-in notch display, simulated levels): texts in both languages, frozen value unchanged after a second, widths 940 to 350, at least 3 points between the camera cut-out and the indicator, no timer while paused, hidden or at rest, hidden six seconds with a pause pending and nothing came back, emphasis right after the countdown with the word not yet crossed, manual click, voice cut short ("1,225 / 2 s"), voice completion, missing source. Processor: about 3 to 5 % of one core while counting, 0.1 % at rest. The first version, refreshed through SwiftUI, used 17 %; it was replaced.
+- Not tested: a real microphone (thresholds were set on simulated levels and have never met a real voice or a real room), a display without a notch, the look of the indicator by eye on the real panel, VoiceOver, a real click on the inline pause.
+- Limits: in voice follow a pause written after the last word of a section is not counted, because the section changes as soon as its last word is recognised. A loud cough during a pause ends it. Display precision is not microphone precision: the measured silence depends on 21 ms audio buffers and on the hold times above. `prototype/notes.js` does not read `[[pause:5]]`; the owner's demo sets the duration in code.
+- `tests/rythme.cjs` (mock-up scenario): not tested, Playwright is not installed.
+
 ## Lot 6 · Delivery review
 
 - Checked by reading the code: no network call in `Sources/` (no `URLSession`, no remote URL, no `PrivateCloudComputeLanguageModel`). The conversation is never written to disk. On disk: the user's documents, drafts, library, resume point, settings.
@@ -204,10 +225,11 @@ In order of what they decide:
 4. **Screens.** Unplug the external display while reading on it, and plug one in while reading on the built-in display.
 5. **Sleep.** Close the lid while reading with the microphone, reopen: hidden, paused, microphone off.
 6. **Microphone.** Refuse the permission once; unplug a headset while reading by voice.
-7. Open, save as, and drag a `.prompt.md` from the Finder.
-8. Switch the language in the settings during a session and look at every screen.
-9. Screen sharing with a second device, following `docs/Validation.md`.
+7. **Delivery cues with the microphone**: a 5 s pause held in full, one cut at about 3 s, one with background noise.
+8. Open, save as, and drag a `.prompt.md` from the Finder.
+9. Switch the language in the settings during a session and look at every screen.
+10. Screen sharing with a second device, following `docs/Validation.md`.
 
 ## Maturity
 
-The core rules are covered by 73 automated tests and 11 scripted runs on this Mac, and the two audit risks are closed in code and in tests. What a script cannot do has not been done: real key presses, real sleep, real displays, a real full-screen call, VoiceOver. V1 is a release candidate for the owner's own testing, not a validated release: items 1 to 6 above decide that.
+The core rules are covered by 103 automated tests and 12 scripted runs on this Mac, and the two audit risks are closed in code and in tests. What a script cannot do has not been done: real key presses, real sleep, real displays, a real full-screen call, VoiceOver. V1 is a release candidate for the owner's own testing, not a validated release: items 1 to 6 above decide that.
