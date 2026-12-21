@@ -178,7 +178,7 @@ struct EditorView: View {
             HStack(spacing: 6) {
                 Menu {
                     ForEach(Cue.allowedPauses, id: \.self) { seconds in
-                        Button(NotesFormat.formatPause(seconds).replacingOccurrences(of: ".", with: ",") + " s") {
+                        Button(PauseText.duration(seconds)) {
                             model.textView?.insertCue(.pause(seconds))
                         }
                     }

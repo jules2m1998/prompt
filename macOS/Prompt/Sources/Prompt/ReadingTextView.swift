@@ -65,6 +65,10 @@ final class ReadingTextView: NSView {
     }
     /// Move requested by a click or the scroll wheel. Manual gesture.
     var onSeek: ((Int) -> Void)?
+    /// Click on a written breathing pause. The value is the word it
+    /// precedes. Never moves the cursor.
+    var onPauseCue: ((Int) -> Void)?
+    private var pauseCueRanges: [(range: NSRange, word: Int)] = []
 
     private let storage = NSTextStorage()
     private let layoutManager = NSLayoutManager()
@@ -116,8 +120,9 @@ final class ReadingTextView: NSView {
 
         let out = NSMutableAttributedString()
         var displayRanges: [NSRange] = []
+        var cueRanges: [(range: NSRange, word: Int)] = []
         var ci = 0
-        func appendCues(upTo limit: Int, past: Bool) {
+        func appendCues(upTo limit: Int, past: Bool, word: Int) {
             while ci < cues.count, cues[ci].at <= limit {
                 let color = past ? Theme.readerPast.withAlphaComponent(0.75) : Theme.readerCue
                 let size = content.fontSize * 0.62
@@ -128,8 +133,9 @@ final class ReadingTextView: NSView {
                 let label: String
                 switch cues[ci].kind {
                 case .pause(let seconds):
-                    label = "❙❙ " + NotesFormat.formatPause(seconds).replacingOccurrences(of: ".", with: ",") + " s"
+                    label = "❙❙ " + PauseText.duration(seconds)
                     attributes[.font] = Self.font(size: size, typeface: .system, bold: true, italic: false)
+                    cueRanges.append((NSRange(location: out.length, length: (label as NSString).length), word))
                 case .note(let note):
                     label = "◇ " + note
                     attributes[.font] = Self.font(size: size, typeface: .system, bold: true, italic: true)
@@ -145,7 +151,7 @@ final class ReadingTextView: NSView {
         }
         for (index, range) in ranges.enumerated() {
             let past = index < content.wordIndex
-            appendCues(upTo: range.location, past: past)
+            appendCues(upTo: range.location, past: past, word: index)
             let start = out.length
             var i = range.location
             while i < NSMaxRange(range) {
@@ -172,9 +178,10 @@ final class ReadingTextView: NSView {
                 ]))
             }
         }
-        appendCues(upTo: Int.max, past: content.wordIndex >= ranges.count)
+        appendCues(upTo: Int.max, past: content.wordIndex >= ranges.count, word: ranges.count)
         storage.setAttributedString(out)
         wordRanges = displayRanges
+        pauseCueRanges = cueRanges
         setAccessibilityValue(section.words.joined(separator: " "))
         setAccessibilityLabel(section.name)
 
@@ -260,9 +267,20 @@ final class ReadingTextView: NSView {
         return wordRanges.firstIndex { NSLocationInRange(char, $0) }
     }
 
+    private func pauseCue(at point: NSPoint) -> Int? {
+        let location = NSPoint(x: point.x, y: point.y + offset)
+        for cue in pauseCueRanges {
+            let glyphs = layoutManager.glyphRange(forCharacterRange: cue.range, actualCharacterRange: nil)
+            let rect = layoutManager.boundingRect(forGlyphRange: glyphs, in: container)
+            if rect.insetBy(dx: -4, dy: -2).contains(location) { return cue.word }
+        }
+        return nil
+    }
+
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        if let index = wordIndex(at: point) { onSeek?(index) }
+        if let word = pauseCue(at: point) { onPauseCue?(word) }
+        else if let index = wordIndex(at: point) { onSeek?(index) }
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }

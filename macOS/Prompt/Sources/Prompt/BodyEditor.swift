@@ -31,7 +31,7 @@ final class CueCell: NSTextAttachmentCell {
         let ink: NSColor
         switch kind {
         case .pause(let seconds):
-            text = "❙❙ " + NotesFormat.formatPause(seconds).replacingOccurrences(of: ".", with: ",") + " s"
+            text = "❙❙ " + PauseText.duration(seconds)
             ink = NSColor(name: nil) { $0.isDark ? NSColor(hex: 0x9FE0CF) : NSColor(hex: 0x1D6B5A) }
             fill = NSColor(name: nil) { $0.isDark ? NSColor(hex: 0x1F4A40) : NSColor(hex: 0xCFEDE4) }
         case .note(let note):

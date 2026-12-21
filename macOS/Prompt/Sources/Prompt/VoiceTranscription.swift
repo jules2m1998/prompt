@@ -11,8 +11,9 @@ protocol TranscriptionSource: AnyObject {
     /// Microphone lost, route changed or transcription unavailable.
     var onFailure: ((String) -> Void)? { get set }
     /// Input level from 0 to 1, so the reader can see their voice is heard.
-    /// A number only: no audio leaves the source.
-    var onLevel: ((Double) -> Void)? { get set }
+    /// A number only: no audio leaves the source. The second value is when
+    /// the audio was heard, on the same monotonic clock as the transcripts.
+    var onLevel: ((Double, TimeInterval) -> Void)? { get set }
     func start()
     func stop()
 }
@@ -22,11 +23,13 @@ final class SimulatedTranscription: TranscriptionSource {
     var languageIdentifier: String?
     var onSegment: ((TranscriptSegment) -> Void)?
     var onFailure: ((String) -> Void)?
-    var onLevel: ((Double) -> Void)?
+    var onLevel: ((Double, TimeInterval) -> Void)?
     private(set) var isRunning = false
     func start() { isRunning = true }
     func stop() { isRunning = false }
-    func level(_ value: Double) { if isRunning { onLevel?(value) } }
+    func level(_ value: Double, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        if isRunning { onLevel?(value, time) }
+    }
     func say(_ text: String, source: VoiceSource = .reader, stable: Bool = true, start: TimeInterval, end: TimeInterval) {
         guard isRunning else { return }
         onSegment?(TranscriptSegment(text: text, source: source, isStable: stable, start: start, end: end))
@@ -153,7 +156,7 @@ enum VoiceSupport {
 final class MicrophoneTranscriber: TranscriptionSource {
     var onSegment: ((TranscriptSegment) -> Void)?
     var onFailure: ((String) -> Void)?
-    var onLevel: ((Double) -> Void)?
+    var onLevel: ((Double, TimeInterval) -> Void)?
     private let locale: Locale
     var languageIdentifier: String? { locale.identifier }
     private var engine: AVAudioEngine?
@@ -199,9 +202,12 @@ final class MicrophoneTranscriber: TranscriptionSource {
                         for i in 0..<Int(buffer.frameLength) { sum += samples[i] * samples[i] }
                         let decibels = 10 * log10(max(sum / Float(buffer.frameLength), 1e-9))
                         let level = Double(min(max((decibels + 50) / 40, 0), 1))
+                        // Stamped here, on the audio thread: the hop to the
+                        // main queue must not count as silence or speech.
+                        let heard = ProcessInfo.processInfo.systemUptime
                         DispatchQueue.main.async {
                             guard let self, self.generation == current else { return }
-                            self.onLevel?(level)
+                            self.onLevel?(level, heard)
                         }
                     }
                     let ratio = format.sampleRate / inputFormat.sampleRate

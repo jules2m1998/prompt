@@ -61,6 +61,7 @@ enum Diagnostic {
             withExtendedLifetime(blocker) { finish(app) }
         case "spring": spring(app)
         case "privacy": privacy(app)
+        case "cues": cues(app)
         case "idle": idle(app)
         case "indicators":
             // Stays open until its window is closed.
@@ -231,6 +232,174 @@ enum Diagnostic {
                     }
                 }
             }
+        }
+    }
+
+    /// Breathing countdown and emphasis on synthetic notes. No microphone:
+    /// voice levels are simulated.
+    static func cues(_ app: AppDelegate) {
+        guard supportDirectory != nil else { log("error", "PROMPT_SUPPORT_DIR required"); exit(2) }
+        let source = """
+        # Inauguration
+
+        ## Ouverture {#ouverture}
+        Ce matin, nous ouvrons les portes de notre bibliothèque. [[pause:5]]<mark>Chaque enfant</mark> pourra choisir un livre et le rapporter chez lui <mark>gratuitement</mark>.
+
+        ## Suite {#suite}
+        Merci à tous. [[pause:2]]Bonne visite à chacun.
+        """
+        guard let document = try? NotesFormat.parse(source) else { log("error", "notes"); exit(1) }
+        log("language", AppLanguage.code)
+        log("format.round.trip", (try? NotesFormat.parse(NotesFormat.format(document))) == document)
+        log("editor.pauses", Cue.allowedPauses.map(PauseText.duration).joined(separator: " · "))
+
+        Task { @MainActor in
+            func wait(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
+            func controller() -> SessionController {
+                guard let c = app.sessionController else { exit(1) }
+                return c
+            }
+
+            // Automatic reading.
+            app.startSession(SessionSetup(document: document, sourceURL: nil, mode: .automatic))
+            var c = controller()
+            var session = c.session
+            await wait(1.2)
+            log("screen", "\(c.screenName) notch=\(Int(c.notchWidth))")
+            log("at.start", c.deliveryText.isEmpty ? "nothing" : c.deliveryText)
+            session.seek(to: 8)
+            log("one.word.before.emphasis", c.deliveryText.isEmpty ? "nothing" : c.deliveryText)
+            session.seek(to: 9)
+            log("paused.on.the.cue", c.deliveryText)
+            session.play()
+            log("countdown.start", c.deliveryText)
+            await wait(0.25)
+            let start = processorTime()
+            await wait(1.0)
+            log("cpu.while.counting", String(format: "%.1f%%", (processorTime() - start) / 1.0 * 100))
+            log("countdown.after.1.25s", c.deliveryText)
+            snapshot(c.panelContentView, "cues-countdown-" + AppLanguage.code)
+            session.pause()
+            let frozen = c.deliveryText
+            log("frozen", frozen)
+            log("timers.while.paused", c.cueTimersPending)
+            await wait(1)
+            log("frozen.unchanged.after.1s", c.deliveryText == frozen)
+            // Narrow panels: shorten, then give way, never over the camera.
+            for width in [940.0, 580.0, 480.0, 420.0, 350.0] {
+                c.adopt(size: (width, 4))
+                let room = c.deliveryRoom
+                log("width.\(Int(width))", "room=\(room) text=\(c.deliveryText.isEmpty ? "nothing" : c.deliveryText)"
+                    + (room == .none ? "" : " clearance=\(Int(c.hintClearance))"))
+            }
+            c.adopt(size: (580, 4))
+            // Hide during a countdown, then come back.
+            session.play()
+            await wait(0.3)
+            c.toggleHidden()
+            log("hidden.timers", c.cueTimersPending)
+            log("hidden.hint", c.deliveryText.isEmpty ? "nothing" : c.deliveryText)
+            await wait(6)
+            log("hidden.6s.later", "visible=\(c.panelIsVisible) paused=\(session.isPaused) word=\(session.wordIndex)")
+            c.toggleHidden()
+            log("restored", "paused=\(session.isPaused) hint=\(c.deliveryText) timers=\(c.cueTimersPending)")
+            session.play()
+            // Until just after the countdown ends.
+            if case .countdown(_, let deadline) = c.deliveryHint {
+                await wait(max(0, deadline - ProcessInfo.processInfo.systemUptime) + 0.08)
+            }
+            log("after.countdown", "hint=\(c.deliveryText) word=\(session.wordIndex)")
+            await wait(0.2)
+            snapshot(c.panelContentView, "cues-emphasis-" + AppLanguage.code)
+            await wait(0.4)
+            log("first.accented.word.crossed", "word=\(session.wordIndex) hint=\(c.deliveryText)")
+            await wait(1.0)
+            log("after.the.phrase", "word=\(session.wordIndex) hint=\(c.deliveryText.isEmpty ? "nothing" : c.deliveryText)")
+            session.pause()
+            session.setPanelState(.compact)
+            session.seek(to: 9)
+            log("compact.panel", c.deliveryText.isEmpty ? "nothing" : c.deliveryText)
+            session.setPanelState(.reading)
+            await wait(0.5)
+            let rest = processorTime()
+            await wait(3)
+            log("cpu.at.rest", String(format: "%.2f%%", (processorTime() - rest) / 3 * 100))
+            log("timers.at.rest", c.cueTimersPending)
+            c.end()
+
+            // Manual reading: a click on the written pause.
+            app.startSession(SessionSetup(document: document, sourceURL: nil, sectionIndex: 0, wordIndex: 9, mode: .manual))
+            c = controller(); session = c.session
+            await wait(0.8)
+            c.debugPauseCue(beforeWord: 3)
+            log("manual.click.elsewhere", c.deliveryText)
+            c.debugPauseCue(beforeWord: 9)
+            await wait(0.5)
+            log("manual.click.on.cue", "hint=\(c.deliveryText) word=\(session.wordIndex)")
+            c.debugPauseCue(beforeWord: 9)
+            log("manual.click.again", c.deliveryText)
+            session.step(1)
+            log("manual.moved.away", "hint=\(c.deliveryText) timers=\(c.cueTimersPending)")
+            c.end()
+
+            // Voice follow with simulated levels, fifty a second.
+            let voice = SimulatedTranscription()
+            simulatedVoice = voice
+            var level = 0.1
+            var feeding = true
+            let feeder = Timer(timeInterval: 0.02, repeats: true) { _ in if feeding { voice.level(level) } }
+            RunLoop.main.add(feeder, forMode: .common)
+            app.startSession(SessionSetup(document: document, sourceURL: nil, sectionIndex: 1, wordIndex: 3, mode: .voice))
+            c = controller(); session = c.session
+            await wait(0.8)
+            log("voice.paused", c.deliveryText.isEmpty ? "nothing" : c.deliveryText)
+            level = 0.7
+            session.play()
+            await wait(1.0)
+            log("voice.still.speaking", c.deliveryText)
+            level = 0.1
+            await wait(1.2)
+            log("voice.silent.1.2s", c.deliveryText)
+            level = 0.7
+            await wait(0.3)
+            log("voice.speech.resumed", c.deliveryText)
+            log("voice.word.unchanged", session.wordIndex == 3)
+            await wait(2.2)
+            log("voice.report.cleared", c.deliveryText.isEmpty ? "nothing" : c.deliveryText)
+            // The same pause again, held in full this time.
+            session.pause()
+            session.seek(to: 3)
+            level = 0.7
+            session.play()
+            await wait(0.8)
+            level = 0.1
+            await wait(2.4)
+            log("voice.full.silence", "hint=\(c.deliveryText) word=\(session.wordIndex)")
+            await wait(1.2)
+            log("voice.completion.cleared", c.deliveryText.isEmpty ? "nothing" : c.deliveryText)
+            // The audio stops arriving in the middle of a pause.
+            session.pause()
+            session.seek(to: 3)
+            level = 0.7
+            session.play()
+            await wait(0.8)
+            level = 0.1
+            await wait(0.6)
+            log("voice.counting", c.deliveryText)
+            feeding = false
+            await wait(1.3)
+            log("voice.source.missing", c.deliveryText)
+            await wait(3)
+            log("voice.source.still.missing", "hint=\(c.deliveryText) word=\(session.wordIndex)")
+            // Hidden in voice follow: nothing left running.
+            c.toggleHidden()
+            log("voice.hidden", "timers=\(c.cueTimersPending) source=\(voice.isRunning)")
+            c.toggleHidden()
+            log("voice.restored", "paused=\(session.isPaused) source=\(voice.isRunning) hint=\(c.deliveryText.isEmpty ? "nothing" : c.deliveryText)")
+            feeder.invalidate()
+            c.end()
+            simulatedVoice = nil
+            exit(0)
         }
     }
 

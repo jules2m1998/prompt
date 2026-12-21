@@ -10,12 +10,24 @@ public protocol Scheduler: AnyObject {
 }
 
 /// Advances a session in automatic reading according to the pace.
-/// Each tick carries the session stamp from the moment it was
-/// scheduled. A manual gesture or a pause makes it stale.
+///
+/// One clock drives both the breathing countdown and the advance. At each
+/// word the written pauses before it are held first, once, then the normal
+/// word interval runs. A pause of the reader freezes what is left of a
+/// breathing pause and resuming uses exactly that. Calling `sync` again,
+/// redrawing or changing the pace never restarts a pause under way.
 public final class AutoReader {
     private let session: ReadingSession
     private let scheduler: Scheduler
     private var pending: Cancellable?
+    private enum Phase: Equatable { case idle, breathing, word(wordsPerMinute: Int) }
+    private var phase = Phase.idle
+    private var key: BreathKey?
+    /// The breathing pause at the current word, if it has one.
+    public private(set) var breath: Breath?
+    /// The breathing pause started, froze, ended or went away. Separate
+    /// from the session's changes: only the indicator needs to redraw.
+    public var onBreathChange: (() -> Void)?
     public var wordsPerMinute: Int { didSet { if wordsPerMinute != oldValue { sync() } } }
 
     public init(session: ReadingSession, scheduler: Scheduler, wordsPerMinute: Int) {
@@ -24,25 +36,87 @@ public final class AutoReader {
         self.wordsPerMinute = wordsPerMinute
     }
 
-    /// To be called after every change of session state.
-    public func sync() {
+    /// Something is scheduled. Nothing is when reading is paused, hidden or over.
+    public var hasPendingWork: Bool { pending != nil }
+
+    private func cancelPending() {
         pending?.cancel()
         pending = nil
-        guard session.mode == .automatic, !session.isPaused, !session.isEnded,
-              session.panelState != .hidden, !session.isAtSectionEnd else { return }
+        phase = .idle
+    }
+
+    private func setBreath(_ new: Breath?) {
+        guard new != breath else { return }
+        breath = new
+        onBreathChange?()
+    }
+
+    /// To be called after every change of session state.
+    public func sync() {
+        let current = BreathKey(session)
+        if current != key {
+            // Another word, section or session, or a deliberate move:
+            // callbacks in flight are stale and the pause belongs to the past.
+            cancelPending()
+            key = current
+            setBreath(nil)
+        }
+        guard session.mode == .automatic, !session.isEnded else {
+            cancelPending()
+            setBreath(nil)
+            return
+        }
+        guard !session.isPaused, session.panelState != .hidden else {
+            cancelPending()
+            if var frozen = breath, frozen.isRunning {
+                frozen.freeze(at: scheduler.now)
+                setBreath(frozen)
+            }
+            return
+        }
+        switch phase {
+        case .breathing: return
+        case .word(let pace) where pace == wordsPerMinute: return
+        default: cancelPending()
+        }
+        if breath == nil {
+            let total = AutoPacer.pause(before: session.wordIndex, in: session.section)
+            if total > 0 { setBreath(Breath(total: total)) }
+        }
+        if var running = breath, !running.isFinished(at: scheduler.now) {
+            running.run(at: scheduler.now)
+            setBreath(running)
+            phase = .breathing
+            pending = scheduler.schedule(after: running.remaining(at: scheduler.now)) { [weak self] in
+                guard let self, self.key == current, self.phase == .breathing else { return }
+                self.pending = nil
+                self.phase = .idle
+                var done = running
+                done.finish()
+                self.setBreath(done)
+                self.sync()
+            }
+            return
+        }
+        if session.isAtSectionEnd {
+            // The final pause was held, or there was none to hold.
+            session.completeSection(stamp: session.stamp)
+            return
+        }
         let stamp = session.stamp
-        let delay = AutoPacer.delay(beforeCrossing: session.wordIndex, in: session.section, wordsPerMinute: wordsPerMinute)
-        pending = scheduler.schedule(after: delay) { [weak self] in
+        phase = .word(wordsPerMinute: wordsPerMinute)
+        pending = scheduler.schedule(after: 60.0 / Double(max(1, wordsPerMinute))) { [weak self] in
             guard let self else { return }
             self.pending = nil
+            self.phase = .idle
             // `autoAdvance` triggers `onChange`, which calls `sync` again.
             if !self.session.autoAdvance(stamp: stamp) { self.sync() }
         }
     }
 
     public func stop() {
-        pending?.cancel()
-        pending = nil
+        cancelPending()
+        setBreath(nil)
     }
 }
 

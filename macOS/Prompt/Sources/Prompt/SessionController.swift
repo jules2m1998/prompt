@@ -178,7 +178,8 @@ final class SessionController: NSObject, NSMenuDelegate {
             pinSuggestion: { [weak self] in self?.pinSuggestion() },
             transferSuggestion: { [weak self] in self?.transferSuggestion() },
             dismissSuggestion: { [weak self] in self?.dismissSuggestion() },
-            reload: { [weak self] in self?.reload() })
+            reload: { [weak self] in self?.reload() },
+            pauseCue: { [weak self] in self?.startManualBreath(beforeWord: $0) })
         model.documentTitle = documentTitle
         model.sectionNames = session.document.sections.map(\.name)
 
@@ -193,7 +194,8 @@ final class SessionController: NSObject, NSMenuDelegate {
         session.onChange = { [weak self] in self?.sessionChanged() }
         voiceSource?.onSegment = { [weak self] in self?.heard($0) }
         voiceSource?.onFailure = { [weak self] in self?.voiceFailed($0) }
-        voiceSource?.onLevel = { [weak self] in self?.heardLevel($0) }
+        voiceSource?.onLevel = { [weak self] in self?.heardLevel($0, at: $1) }
+        autoReader.onBreathChange = { [weak self] in self?.refreshDelivery() }
         for candidate in HotKeyCombination.candidates {
             let key = GlobalHotKey(keyCode: UInt32(candidate.keyCode), modifiers: candidate.carbonModifiers) { [weak self] in
                 self?.toggleHidden()
@@ -376,10 +378,214 @@ final class SessionController: NSObject, NSMenuDelegate {
     // MARK: Voice follow
 
     /// Smoothed microphone level for the wave: quick to rise, slower to fall.
-    private func heardLevel(_ level: Double) {
+    private func heardLevel(_ level: Double, at time: TimeInterval) {
         guard listening else { return }
         let current = model.voiceLevel.value
         model.voiceLevel.value = level > current ? level : current * 0.8 + level * 0.2
+        // The same levels tell speech from silence at a written pause.
+        if let event = voiceActivity.feed(level: level, at: time), var meter = silenceMeter, !meter.isOver {
+            let before = meter.state
+            meter.handle(event)
+            silenceMeter = meter
+            if meter.state != before { silenceChanged() }
+        }
+    }
+
+    // MARK: Breathing pauses and emphasis
+
+    private var voiceActivity = VoiceActivity()
+    /// Silence being measured at the pause the cursor is on, in voice follow.
+    private var silenceMeter: SilenceMeter?
+    private var breathKey: BreathKey?
+    private var silenceDeadline: Cancellable?
+    private var silenceWatchdog: Cancellable?
+    /// Outcome of a pause that just ended, shown for a moment.
+    private var breathReport = DeliveryHint.none
+    private var reportWork: Cancellable?
+    /// Countdown started by a click on a written pause, in manual reading.
+    private var manualBreath: Breath?
+    private var manualBreathWork: Cancellable?
+    private let cueClock = MainScheduler()
+    private var accentCache: (section: String, words: [Bool])?
+
+    private func clearSilence() {
+        silenceDeadline?.cancel(); silenceDeadline = nil
+        silenceWatchdog?.cancel(); silenceWatchdog = nil
+        silenceMeter = nil
+    }
+
+    private func clearReport() {
+        reportWork?.cancel(); reportWork = nil
+        breathReport = .none
+    }
+
+    private func clearManualBreath() {
+        manualBreathWork?.cancel(); manualBreathWork = nil
+        manualBreath = nil
+    }
+
+    /// Follows the cursor: a cue belongs to one arrival at one word.
+    private func syncBreathing() {
+        let key = BreathKey(session)
+        let moved = key != breathKey
+        breathKey = key
+        let visible = !session.isEnded && session.panelState != .hidden
+        if moved || !visible || session.mode != .manual { clearManualBreath() }
+        if !visible { clearReport() }
+        guard listening, visible, session.mode == .voice else {
+            clearSilence()
+            silenceArmedFor = nil
+            return
+        }
+        // One meter per arrival at a word: a pause that is over does not
+        // start again while the cursor has not moved.
+        guard silenceArmedFor != key else { return }
+        clearSilence()
+        silenceArmedFor = key
+        let total = AutoPacer.pause(before: session.wordIndex, in: session.section)
+        guard total > 0 else { return }
+        silenceMeter = SilenceMeter(total: total, activity: voiceActivity, at: cueClock.now)
+        silenceChanged()
+    }
+
+    private var silenceArmedFor: BreathKey?
+
+    /// The meter changed state: plan the next check, show the outcome.
+    private func silenceChanged() {
+        silenceDeadline?.cancel(); silenceDeadline = nil
+        guard let meter = silenceMeter else { return }
+        switch meter.state {
+        case .completed:
+            report(.still(total: meter.total, remaining: 0), for: 1.0)
+        case .cutShort(let elapsed):
+            report(.measured(elapsed: elapsed, total: meter.total), for: 1.8)
+        case .counting:
+            if let deadline = meter.deadline {
+                silenceDeadline = cueClock.schedule(after: max(0, deadline - cueClock.now) + 0.005) { [weak self] in
+                    self?.pollSilence()
+                }
+            }
+        default:
+            break
+        }
+        if meter.isOver {
+            silenceWatchdog?.cancel(); silenceWatchdog = nil
+        } else if silenceWatchdog == nil {
+            watchSilence()
+        }
+        refreshDelivery()
+    }
+
+    /// Slow check that the microphone is still delivering, only while a
+    /// pause is being measured.
+    private func watchSilence() {
+        silenceWatchdog = cueClock.schedule(after: 0.5) { [weak self] in
+            guard let self else { return }
+            self.silenceWatchdog = nil
+            self.pollSilence()
+            if let meter = self.silenceMeter, !meter.isOver { self.watchSilence() }
+        }
+    }
+
+    private func pollSilence() {
+        guard var meter = silenceMeter, !meter.isOver else { return }
+        let before = meter.state
+        meter.poll(activity: voiceActivity, at: cueClock.now)
+        silenceMeter = meter
+        if meter.state != before { silenceChanged() }
+    }
+
+    private func report(_ hint: DeliveryHint, for duration: TimeInterval) {
+        reportWork?.cancel()
+        breathReport = hint
+        reportWork = cueClock.schedule(after: duration) { [weak self] in
+            self?.reportWork = nil
+            self?.breathReport = .none
+            self?.refreshDelivery()
+        }
+    }
+
+    /// Manual reading: a click on the written pause at the cursor starts or
+    /// restarts its countdown. Nothing moves and nothing is listened to.
+    private func startManualBreath(beforeWord word: Int) {
+        guard session.mode == .manual, !session.isEnded, session.panelState == .reading,
+              word == session.wordIndex else { return }
+        let total = AutoPacer.pause(before: word, in: session.section)
+        guard total > 0 else { return }
+        clearManualBreath()
+        var breath = Breath(total: total)
+        breath.run(at: cueClock.now)
+        manualBreath = breath
+        manualBreathWork = cueClock.schedule(after: total) { [weak self] in
+            self?.manualBreathWork = nil
+            self?.manualBreath = nil
+            self?.refreshDelivery()
+        }
+        refreshDelivery()
+    }
+
+    private func accentedWords() -> [Bool] {
+        let section = session.section
+        if let cache = accentCache, cache.section == section.id { return cache.words }
+        let words = Emphasis.accentedWords(in: section)
+        accentCache = (section.id, words)
+        return words
+    }
+
+    /// Decides what the indicator next to the counter shows. Touches the
+    /// indicator's own model only: no layout of the panel or of the text.
+    private func refreshDelivery() {
+        var hint = DeliveryHint.none
+        if !session.isEnded, session.panelState == .reading {
+            let now = cueClock.now
+            var breath = DeliveryHint.none
+            func show(_ b: Breath) {
+                guard !b.isFinished(at: now) else { return }
+                breath = b.deadline.map { .countdown(total: b.total, deadline: $0) }
+                    ?? .still(total: b.total, remaining: b.remaining(at: now))
+            }
+            switch session.mode {
+            case .automatic:
+                if let b = autoReader.breath { show(b) }
+            case .manual:
+                if let b = manualBreath { show(b) }
+            case .voice:
+                if let meter = silenceMeter {
+                    switch meter.state {
+                    case .counting:
+                        if let deadline = meter.deadline { breath = .countdown(total: meter.total, deadline: deadline) }
+                    case .waiting, .unreliable:
+                        breath = .still(total: meter.total, remaining: meter.total)
+                    default: break
+                    }
+                }
+            }
+            hint = .resolve(breath: breath,
+                            emphasis: Emphasis.isAnnounced(at: session.wordIndex, accented: accentedWords()),
+                            report: breathReport)
+        }
+        let delivery = model.delivery
+        if delivery.hint != hint { delivery.hint = hint }
+        if delivery.reduceMotion != reduceMotion { delivery.reduceMotion = reduceMotion }
+    }
+
+    /// For trials: what the indicator shows right now, as text.
+    var deliveryText: String {
+        PauseText.text(for: model.delivery.hint, room: model.delivery.room, now: cueClock.now) ?? ""
+    }
+    var deliveryHint: DeliveryHint { model.delivery.hint }
+    var deliveryRoom: DeliveryHintRoom { model.delivery.room }
+    var cueTimersPending: Bool {
+        autoReader.hasPendingWork || silenceDeadline != nil || silenceWatchdog != nil
+            || reportWork != nil || manualBreathWork != nil
+    }
+    func debugPauseCue(beforeWord word: Int) { startManualBreath(beforeWord: word) }
+    var notchWidth: CGFloat { model.notchWidth }
+    /// Points between the camera cut-out and the indicator's reserved space.
+    var hintClearance: CGFloat {
+        let width = panelSpring.target.width - 2 * PrompterMetrics.ear
+        let hintLeft = width - PrompterMetrics.horizontalPadding - DeliveryHintRoom.counterAllowance - model.delivery.room.width
+        return model.notchWidth > 0 ? hintLeft - (width + model.notchWidth) / 2 : hintLeft - 84 - PrompterMetrics.horizontalPadding
     }
 
     /// The microphone is only listened to during active voice reading.
@@ -396,6 +602,8 @@ final class SessionController: NSObject, NSMenuDelegate {
             listeningStamp = nil
             voiceSource?.stop()
             voiceFollower.reset()
+            // What was heard before says nothing about the next listening.
+            voiceActivity.reset()
         }
         if model.voiceLevel.listening != listening {
             model.voiceLevel.listening = listening
@@ -419,6 +627,8 @@ final class SessionController: NSObject, NSMenuDelegate {
         listeningStamp = nil
         voiceSource?.stop()
         voiceFollower.reset()
+        voiceActivity.reset()
+        clearSilence()
         session.mode = .manual
         session.pause()
         show(notice: reason + " · " + L("manual reading"))
@@ -441,7 +651,8 @@ final class SessionController: NSObject, NSMenuDelegate {
     private func sessionChanged() {
         autoReader.sync()
         syncVoice()
-        guard !session.isEnded else { return }
+        syncBreathing()
+        guard !session.isEnded else { refreshDelivery(); return }
         model.section = session.section
         model.sectionIndex = session.sectionIndex
         model.wordIndex = session.wordIndex
@@ -449,7 +660,7 @@ final class SessionController: NSObject, NSMenuDelegate {
         model.isPaused = session.isPaused
         model.mode = session.mode
         model.panelState = session.panelState
-        model.atSectionEnd = session.isAtSectionEnd
+        model.atSectionEnd = !session.canPlay
         model.hasReturnPoint = session.returnPoint != nil
         model.fontSize = settings.fontSize
         model.typeface = settings.typeface
@@ -460,6 +671,7 @@ final class SessionController: NSObject, NSMenuDelegate {
             refreshReload()
         }
         layoutPanel()
+        refreshDelivery()
         updateStatusItem()
         onChange?()
     }
@@ -513,6 +725,8 @@ final class SessionController: NSObject, NSMenuDelegate {
         default:
             break
         }
+        let room = DeliveryHintRoom.available(panelWidth: width, notch: notch)
+        if model.delivery.room != room { model.delivery.room = room }
         let total = width + 2 * PrompterMetrics.ear
         let frame = NSRect(x: (screen.frame.midX - total / 2).rounded(), y: screen.frame.maxY - height,
                            width: total, height: height)
@@ -692,7 +906,7 @@ final class SessionController: NSObject, NSMenuDelegate {
         let hidden = session.panelState == .hidden
         refreshReload()
         add(menu, session.isPaused ? L("Resume reading") : L("Pause"), #selector(menuTogglePlay))
-            .isEnabled = !hidden && !(session.isPaused && session.isAtSectionEnd)
+            .isEnabled = !hidden && !(session.isPaused && !session.canPlay)
         // While anything private is on screen the command hides.
         let restores = hidden && isAnythingShown?() != true
         let hide = add(menu, restores ? L("Show again, paused") : L("Hide"), #selector(menuToggleHidden))
@@ -767,6 +981,9 @@ final class SessionController: NSObject, NSMenuDelegate {
         remoteSource = nil
         noticeWork?.cancel()
         hoverWork?.cancel()
+        clearSilence()
+        clearReport()
+        clearManualBreath()
         panelSpring.stop()
         panel.orderOut(nil)
         panel.contentView = nil

@@ -28,7 +28,7 @@ public struct Cue: Equatable, Hashable, Codable, Sendable {
         self.at = at
         self.kind = kind
     }
-    public static let allowedPauses: [Double] = [0.5, 1, 2]
+    public static let allowedPauses: [Double] = [0.5, 1, 2, 5]
     public static let maxNoteLength = 32
 }
 
@@ -243,7 +243,7 @@ public enum NotesFormat {
     }
 
     private static let tokenRegex = try! NSRegularExpression(
-        pattern: #"\[\[(?:pause:(?:0\.5|1|2)|jeu:[^\]\n]{1,32})\]\]|</?mark>|\\[\\*_<#\[?=]|\*\*|\*|_|</?u>|[^\\*_<\[]+|[\s\S]"#)
+        pattern: #"\[\[(?:pause:(?:0\.5|1|2|5)|jeu:[^\]\n]{1,32})\]\]|</?mark>|\\[\\*_<#\[?=]|\*\*|\*|_|</?u>|[^\\*_<\[]+|[\s\S]"#)
 
     public static func decodeStyles(_ source: String) -> DecodedBody {
         let ns = source as NSString

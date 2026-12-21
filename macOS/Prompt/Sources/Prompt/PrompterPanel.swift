@@ -21,6 +21,8 @@ final class PrompterModel: ObservableObject {
     @Published var maxLines = 12
     @Published var reduceMotion = false
     let voiceLevel = VoiceLevel()
+    /// Breathing countdown and emphasis, next to the counter.
+    let delivery = DeliveryHintModel()
     @Published var headerHeight: CGFloat = 32
     @Published var notchWidth: CGFloat = 0
     @Published var documentTitle = ""
@@ -58,6 +60,8 @@ struct PrompterActions {
     var transferSuggestion: () -> Void = {}
     var dismissSuggestion: () -> Void = {}
     var reload: () -> Void = {}
+    /// Click on the written pause before this word.
+    var pauseCue: (Int) -> Void = { _ in }
 }
 
 enum PrompterMetrics {
@@ -230,10 +234,12 @@ struct NotchShape: Shape {
 struct ReadingTextRepresentable: NSViewRepresentable {
     var content: ReadingTextView.Content
     var onSeek: (Int) -> Void
+    var onPauseCue: (Int) -> Void = { _ in }
 
     func makeNSView(context: Context) -> ReadingTextView { ReadingTextView() }
     func updateNSView(_ view: ReadingTextView, context: Context) {
         view.onSeek = onSeek
+        view.onPauseCue = onPauseCue
         view.content = content
     }
 }
@@ -338,7 +344,7 @@ struct PrompterView: View {
                 ReadingTextRepresentable(
                     content: .init(section: section, wordIndex: model.wordIndex, fontSize: model.fontSize,
                                    typeface: model.typeface, lines: visibleLines, reduceMotion: model.reduceMotion),
-                    onSeek: model.actions.seek)
+                    onSeek: model.actions.seek, onPauseCue: model.actions.pauseCue)
                     .frame(height: CGFloat(visibleLines) * ReadingTextView.lineHeight(fontSize: model.fontSize))
                     .padding(.horizontal, PrompterMetrics.horizontalPadding)
                     .padding(.top, PrompterMetrics.textTopPadding)
@@ -377,6 +383,9 @@ struct PrompterView: View {
             Spacer(minLength: model.notchWidth)
             if model.panelState != .reading && model.showControls {
                 iconButton("chevron.down", L("Expand the prompter")) { model.actions.setPanelState(.reading) }
+            }
+            if model.panelState == .reading {
+                DeliveryHintView(model: model.delivery).padding(.trailing, 5)
             }
             Text(model.counter)
                 .font(.system(size: 12, weight: .medium).monospacedDigit())

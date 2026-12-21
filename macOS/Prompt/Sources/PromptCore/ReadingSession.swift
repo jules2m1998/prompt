@@ -44,6 +44,10 @@ public final class ReadingSession {
     public private(set) var isEnded = false
     /// Advances on every manual gesture. Invalidates alignments in flight.
     public private(set) var cursorRevision = 0
+    /// Advances on every deliberate move of the cursor, and only then. A
+    /// breathing cue belongs to one arrival at a word: pausing and resuming
+    /// keep it, moving away and coming back start it again.
+    public private(set) var moveRevision = 0
     public var mode: ReadingMode
     public private(set) var returnPoint: ReturnPoint?
     private var stateBeforeHide: PanelState = .reading
@@ -89,6 +93,7 @@ public final class ReadingSession {
         sectionIndex = index
         wordIndex = 0
         cursorRevision += 1
+        moveRevision += 1
         isPaused = true
         changed()
     }
@@ -99,6 +104,7 @@ public final class ReadingSession {
     private func manualMove(to index: Int) {
         let target = min(max(0, index), wordCount)
         cursorRevision += 1
+        moveRevision += 1
         if mode != .manual { isPaused = true }
         wordIndex = target
         changed()
@@ -107,8 +113,7 @@ public final class ReadingSession {
     // MARK: Reading and pause
 
     public func play() {
-        guard usable, panelState != .hidden else { return }
-        if isAtSectionEnd { return }
+        guard usable, panelState != .hidden, canPlay else { return }
         isPaused = false
         changed()
     }
@@ -127,6 +132,25 @@ public final class ReadingSession {
     public func autoAdvance(stamp: ResultStamp) -> Bool {
         guard usable, !isPaused, mode == .automatic, stamp == self.stamp, panelState != .hidden else { return false }
         wordIndex = min(wordIndex + 1, wordCount)
+        // A breathing pause written after the last word is held before the
+        // section is left: the automatic reader calls `completeSection`.
+        if !(isAtSectionEnd && trailingPause > 0) { reachedSectionEnd() }
+        changed()
+        return true
+    }
+
+    /// Breathing pauses written after the last word of the section.
+    public var trailingPause: TimeInterval { AutoPacer.pause(before: wordCount, in: section) }
+
+    /// Reading can start or resume here. At the end of a section only an
+    /// automatic reading with a final breathing pause still has something to do.
+    public var canPlay: Bool { !isAtSectionEnd || (mode == .automatic && trailingPause > 0) }
+
+    /// Leaves a section whose final breathing pause has been held.
+    @discardableResult
+    public func completeSection(stamp: ResultStamp) -> Bool {
+        guard usable, !isPaused, mode == .automatic, stamp == self.stamp, panelState != .hidden,
+              isAtSectionEnd else { return false }
         reachedSectionEnd()
         changed()
         return true
@@ -209,6 +233,7 @@ public final class ReadingSession {
         sectionIndex = index
         wordIndex = min(max(0, target), wordCount)
         cursorRevision += 1
+        moveRevision += 1
         isPaused = true
         changed()
     }
@@ -221,6 +246,7 @@ public final class ReadingSession {
         sectionIndex = index
         wordIndex = min(point.wordIndex, wordCount)
         cursorRevision += 1
+        moveRevision += 1
         isPaused = true
         changed()
     }

@@ -46,7 +46,7 @@ The syntax matters only for files edited outside the application; inside, the ed
 
 Inside the spoken text of a section, the editor supports three kinds of cue.
 
-- `[[pause:0.5]]`, `[[pause:1]]` or `[[pause:2]]` for seconds of breathing.
+- `[[pause:0.5]]`, `[[pause:1]]`, `[[pause:2]]` or `[[pause:5]]` for seconds of breathing. Any other value is kept as ordinary text, unchanged on saving. Several pauses at the same place add up. In the reader a pause is counted down next to the word counter; it is never a word and never counts in the word total. The web mock-up reader (`prototype/notes.js`) does not read `[[pause:5]]` yet.
 - `[[jeu:Look up]]` for a stage direction of 1 to 32 UTF-16 units, with no closing bracket and no line break. The keyword `jeu` is part of the file format and is the same in every language.
 - `<mark>for free</mark>` for spoken emphasis. The content is still spoken.
 
