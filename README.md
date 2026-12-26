@@ -6,7 +6,7 @@ A speaker at a lectern can look out at the crowd while reading a speech. A news 
 
 ![Animated demo of Prompt opening beneath the camera and advancing through a library opening address. Spoken words fade to grey, a one-second pause holds the text, and “for free” appears in amber.](docs/images/prompt.gif)
 
-[Watch the 15-second animation in MP4](docs/images/prompt.mp4) · [Try the opening address](docs/examples/opening.prompt.md) · [Build on macOS](#build-on-macos)
+[Visit the website](https://prompt.julesmevaa.com/en/) · [Watch the 15-second animation in MP4](docs/images/prompt.mp4) · [Try the opening address](docs/examples/opening.prompt.md) · [Build on macOS](#build-on-macos)
 
 ## From rehearsal to the first take
 
